@@ -1,19 +1,36 @@
+import { redirect } from "next/navigation";
 import { CourseCenterForm, type CourseCenterOverview } from "@/components/course-center-form";
 import { StudentPageShell } from "@/components/student-page-shell";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { getFoundationOptions } from "@/lib/foundation";
+import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
+import { getGuestLearningPath, getGuestPlanSelection } from "@/lib/guest-learning";
 import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { prisma } from "@/lib/prisma";
+import { readStudentReturnTo, readTrialSelection } from "@/lib/trial-course-selection";
 
-export default async function CourseCenterPage() {
-  const user = await requireUser();
-  const learningPath = await getStudentLearningPath(user.id);
-  const profile = learningPath.profile;
-  const planState = await prisma.studentProfile.findUnique({
+export default async function CourseCenterPage({ searchParams }: {
+  searchParams?: Promise<{ trialRegion?: string; trialMajor?: string; trialSubject?: string; returnTo?: string }>;
+}) {
+  const user = await getCurrentUser();
+  if (user) await tryClaimGuestLearning(user.id);
+  const learningPath = user ? await getStudentLearningPath(user.id) : null;
+  const guestPath = user ? null : await getGuestLearningPath();
+  const guestPlan = user ? null : await getGuestPlanSelection();
+  const profile = learningPath?.profile || guestPath?.profile;
+  const planState = user ? await prisma.studentProfile.findUnique({
     where: { userId: user.id },
     select: { foundationPlanConfirmedAt: true }
-  });
-  let options = await getFoundationOptions(profile?.regionId || undefined).catch(() => null);
+  }) : null;
+  const params = await searchParams;
+  const returnTo = user ? readStudentReturnTo(params?.returnTo) : null;
+  const trial = user ? readTrialSelection(params?.trialRegion, params?.trialMajor, params?.trialSubject) : null;
+  if (trial && (planState?.foundationPlanConfirmedAt || learningPath?.completed)) {
+    redirect(returnTo || "/learn");
+  }
+  const trialOptions = trial ? await getFoundationOptions(trial.regionId).catch(() => null) : null;
+  const trialMajorId = trial && trialOptions?.majors.some((major) => major.id === trial.majorId) ? trial.majorId : undefined;
+  let options = trialMajorId ? trialOptions : await getFoundationOptions(profile?.regionId || undefined).catch(() => null);
 
   if (!options) {
     options = await getFoundationOptions();
@@ -38,7 +55,7 @@ export default async function CourseCenterPage() {
         majorName: profile.major?.name || ""
       }
     : null;
-  const overview = buildCourseCenterOverview(learningPath.groups);
+  const overview = buildCourseCenterOverview(learningPath?.groups || guestPath?.groups || []);
   const isHenanEnglish = profile?.region?.province === "河南" && profile.region.studySystem === "三年制" && profile.publicSubject?.name === "公共英语";
   const englishPapers = isHenanEnglish ? await prisma.examPaper.findMany({
     where: {
@@ -62,13 +79,17 @@ export default async function CourseCenterPage() {
   return (
     <StudentPageShell active="course-center" maxWidthClassName="max-w-[1280px]">
       <CourseCenterForm
+        guestMode={!user}
+        returnTo={returnTo}
         initialOptions={options}
+        initialTrialMajorId={trialMajorId}
+        initialTrialSubjectId={trialMajorId && options.publicSubjects.some(({ id }) => id === trial?.publicSubjectId) ? trial?.publicSubjectId || undefined : undefined}
         currentProfile={currentProfile}
         overview={overview}
         englishPapers={englishPapers}
         majorIconUrl={majorIconUrl}
-        planConfirmed={Boolean(planState?.foundationPlanConfirmedAt)}
-        initialDrawerOpen={!learningPath.completed && !planState?.foundationPlanConfirmedAt}
+        planConfirmed={Boolean(planState?.foundationPlanConfirmedAt || (guestPlan?.regionId && guestPlan.majorId && guestPlan.publicSubjectId))}
+        initialDrawerOpen={user ? !learningPath?.completed && !planState?.foundationPlanConfirmedAt : !guestPlan?.publicSubjectId}
       />
     </StudentPageShell>
   );

@@ -3,9 +3,10 @@ import { ArrowLeft, BookOpenCheck, Play } from "lucide-react";
 import { redirect } from "next/navigation";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { CourseKnowledgeMap } from "@/components/course-knowledge-map";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestLearningPath } from "@/lib/guest-learning";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
-import { getStudentCourseSyllabusOutline, getSyllabusSectionForStudent } from "@/lib/syllabus-learning";
+import { findSyllabusPathSection, getCourseSyllabusOutline, getStudentCourseSyllabusOutline, getSyllabusSectionForStudent } from "@/lib/syllabus-learning";
 import { getSystemSettings } from "@/lib/system-settings";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +24,9 @@ export default async function GuidePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const user = await requireUser();
-  const access = await getSyllabusSectionForStudent(user.id, id);
+  const user = await getCurrentUser();
+  const guest = user ? null : await getGuestLearningPath();
+  const access = user ? await getSyllabusSectionForStudent(user.id, id) : guest && findSyllabusPathSection(guest.groups, id);
 
   if (!access || access.locked) {
     redirect("/learn");
@@ -33,7 +35,8 @@ export default async function GuidePage({
   const guideContent = access.chapter.description ?? "";
   const showCourseKnowledgeMap = access.course.courseType === "major" && access.course.challengeMode === "course";
   const courseSyllabusOutline = showCourseKnowledgeMap
-    ? await getStudentCourseSyllabusOutline(user.id, access.course.id)
+    ? user ? await getStudentCourseSyllabusOutline(user.id, access.course.id)
+      : guest ? await getCourseSyllabusOutline(guest.profile, access.course.id) : null
     : null;
   const settings = await getSystemSettings(["learningPathTheme"]);
 
@@ -73,7 +76,7 @@ export default async function GuidePage({
           </div>
 
           <div className="mt-8">
-            <Link className="success-button w-52 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn/${access.section.id}`}>
+            <Link className="success-button w-52 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn/${user ? "" : "guest/"}${access.section.id}`}>
               <Play size={18} />
               {text.start}
             </Link>

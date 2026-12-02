@@ -1,5 +1,7 @@
 "use client";
 
+import { GuestLoginButton } from "@/components/guest-login-reminder";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Heart, Loader2, X, XCircle } from "lucide-react";
@@ -103,6 +105,7 @@ function answerText(answer: unknown) {
 }
 
 export function QuizRunner({
+  guestMode = false,
   initialCorrectCount = 0,
   initialIndex = 0,
   initialRecordedAttempts = {},
@@ -113,6 +116,7 @@ export function QuizRunner({
   sectionId,
   sessionId
 }: {
+  guestMode?: boolean;
   initialCorrectCount?: number;
   initialIndex?: number;
   initialRecordedAttempts?: Record<string, string>;
@@ -124,6 +128,8 @@ export function QuizRunner({
   sessionId: string;
 }) {
   const router = useRouter();
+  const sectionPath = guestMode ? "/api/learning/guest" : "/api/learning/sections";
+  const questionPath = `${sectionPath}/${encodeURIComponent(sectionId)}${guestMode ? "" : "/questions"}`;
   const richAnswerFeedbackRef = useRef<HTMLDivElement | null>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -137,6 +143,7 @@ export function QuizRunner({
   const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [guestActionError, setGuestActionError] = useState("");
   const [completionResultPath, setCompletionResultPath] = useState<string | null>(null);
   const [pendingRichAnswerScrollQuestionId, setPendingRichAnswerScrollQuestionId] = useState<string | null>(null);
 
@@ -146,11 +153,12 @@ export function QuizRunner({
     async function loadQuestion() {
       setQuestionLoading(true);
       setLoadError(false);
+      setGuestActionError("");
       setCheckState("idle");
       setCorrectAnswer(null);
 
       try {
-        const response = await fetch(`/api/learning/sections/${encodeURIComponent(sectionId)}/questions?index=${currentIndex}&sessionId=${encodeURIComponent(sessionId)}`, {
+        const response = await fetch(`${questionPath}?index=${currentIndex}&sessionId=${encodeURIComponent(sessionId)}`, {
           cache: "no-store"
         });
         const payload = await response.json();
@@ -195,7 +203,7 @@ export function QuizRunner({
     return () => {
       cancelled = true;
     };
-  }, [currentIndex, initialTotal, sectionId, sessionId]);
+  }, [currentIndex, initialTotal, questionPath, sessionId]);
 
   const isRichAnswerQuestion = Boolean(current && isQuestionBankRichAnswerQuestionType(current.type));
   const isSubjectiveQuestion = Boolean(current && !isQuestionBankAutoGradedForOwner(
@@ -229,7 +237,7 @@ export function QuizRunner({
   const questionTypeLabel = current ? questionTypeText(current.type) : "";
   const sourceTitle = current?.questionBank?.title || current?.source || "";
   const shareShowsAnswer = checkState !== "idle";
-  const questionShareCard = current
+  const questionShareCard = !guestMode && current
     ? buildQuestionShareCard({
         correctAnswer: shareShowsAnswer ? correctAnswer : ["\u7b54\u9898\u540e\u663e\u793a"],
         currentIndex,
@@ -274,11 +282,12 @@ export function QuizRunner({
     }
 
     setChecking(true);
+    setGuestActionError("");
     try {
-      const response = await fetch(`/api/learning/sections/${encodeURIComponent(sectionId)}/questions/check`, {
+      const response = await fetch(guestMode ? questionPath : `${questionPath}/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questionId: current.id, answer: selected, sessionId })
+        body: JSON.stringify({ questionId: current.id, answer: selected, sessionId, ...(guestMode && { action: "check" }) })
       });
       const payload = await response.json();
       if (!response.ok || !payload.ok) {
@@ -301,8 +310,9 @@ export function QuizRunner({
         setCorrectCount((value) => value + 1);
       }
       setCheckedQuestionIds((value) => new Set(value).add(current.id));
-    } catch {
-      setLoadError(true);
+    } catch (error) {
+      if (guestMode) setGuestActionError(error instanceof Error ? error.message : text.loadFailed);
+      else setLoadError(true);
     } finally {
       setChecking(false);
     }
@@ -310,18 +320,27 @@ export function QuizRunner({
 
   async function finish() {
     setLoading(true);
-    const response = await fetch("/api/progress/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sectionId, answers, sessionId })
-    });
-    const payload = await response.json();
-    const resultPath = payload.data?.resultPath || payload.resultPath;
-    if (resultPath) {
-      router.push(resultPath);
-      return;
+    setGuestActionError("");
+    try {
+      const response = await fetch(guestMode ? questionPath : "/api/progress/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(guestMode ? { action: "finish", sessionId } : { sectionId, answers, sessionId })
+      });
+      const payload = await response.json();
+      const resultPath = payload.data?.resultPath || payload.resultPath;
+      if (response.ok && resultPath) {
+        router.push(resultPath);
+        return;
+      }
+      if (guestMode) setGuestActionError(payload.error?.message || text.loadFailed);
+      else setLoadError(true);
+    } catch {
+      if (guestMode) setGuestActionError(text.loadFailed);
+      else setLoadError(true);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   function nextQuestion() {
@@ -364,7 +383,7 @@ export function QuizRunner({
   }
 
   return (
-    <section className="flex h-dvh flex-col overflow-hidden bg-surface">
+    <section className={cn("flex flex-col overflow-hidden bg-surface", guestMode ? "min-h-0 flex-1 lg:h-dvh" : "h-dvh")}>
       <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-6 sm:gap-5">
         <button
           className="grid size-11 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-[var(--challenge-muted)] hover:text-[var(--challenge-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
@@ -372,7 +391,7 @@ export function QuizRunner({
           aria-label={text.exit}
           onClick={() => {
             if (window.confirm(text.exitConfirm)) {
-              router.push("/learn");
+              router.push((guestMode && completionResultPath) || "/learn");
             }
           }}
         >
@@ -459,6 +478,7 @@ export function QuizRunner({
                       : "border-border-soft focus:border-[var(--challenge-primary)] focus:ring-4 focus:ring-[var(--challenge-ring)]"
                 )}
                 disabled={checkState !== "idle"}
+                maxLength={guestMode ? 10_000 : undefined}
                 placeholder="请输入答案"
                 type="text"
                 value={selected[0] || ""}
@@ -476,6 +496,7 @@ export function QuizRunner({
                       : "border-border-soft focus:border-[var(--challenge-primary)] focus:ring-4 focus:ring-[var(--challenge-ring)]"
                 )}
                 disabled={checkState !== "idle"}
+                maxLength={guestMode ? 10_000 : undefined}
                 placeholder="请输入你的作答"
                 rows={6}
                 value={selected[0] || ""}
@@ -527,6 +548,7 @@ export function QuizRunner({
                 : "bg-surface"
         )}
       >
+        {guestActionError && <p className="mx-auto max-w-5xl py-2 text-sm text-coral" role="alert">{guestActionError}</p>}
         <div className="mx-auto flex min-h-16 w-full max-w-5xl flex-wrap items-center justify-between gap-4">
           {checkState === "idle" ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -573,7 +595,9 @@ export function QuizRunner({
           )}
 
           <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-            {checkState !== "idle" ? (
+            {guestMode && checkState !== "idle" ? (
+              <GuestLoginButton className="secondary-button min-h-12" message="登录后可分享题目">分享</GuestLoginButton>
+            ) : checkState !== "idle" ? (
               <ShareToBuddyButton
                 buttonClassName="min-h-12 rounded-xl border-surface bg-surface px-4 shadow-sm hover:border-surface"
                 buttonLabel="分享"

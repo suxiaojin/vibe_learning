@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FeedPost } from "@/components/buddy-feed-load-more";
 import { notifyBuddyPostSent } from "@/components/post-success-toast";
 import { SurfaceCard } from "@/components/student-ui";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 
 type EmojiItem = {
   emoji: string;
@@ -28,6 +29,9 @@ type CreatePostResponse = {
 const emojiDataUrl = "https://cdn.jsdelivr.net/npm/emojibase-data@17.0.0/zh/compact.json";
 const composerMinHeight = 56;
 const composerMaxHeight = 400;
+const composerField = "input min-h-14 max-h-[400px] resize-none overflow-y-hidden rounded-2xl border-0 bg-slate-50/90 px-4 py-3 text-[15px] font-medium leading-7 text-ink shadow-none placeholder:text-slate-400";
+const composerHint = "仅支持文字和表情，不能包含超链接、图片、视频或音频。";
+const sendButton = "primary-button min-h-12 min-w-[92px] rounded-2xl px-5 text-[15px] disabled:cursor-not-allowed disabled:opacity-60";
 
 function resizeComposerTextarea(textarea: HTMLTextAreaElement) {
   textarea.style.height = "0px";
@@ -37,7 +41,21 @@ function resizeComposerTextarea(textarea: HTMLTextAreaElement) {
   textarea.style.overflowY = contentHeight > composerMaxHeight ? "auto" : "hidden";
 }
 
-export function BuddyPostComposer() {
+export function BuddyPostComposer({ guest = false }: { guest?: boolean }) {
+  if (guest) return <SurfaceCard className="space-y-3.5">
+    <GuestLoginButton className={`${composerField} w-full text-left text-slate-400`} message="登录后可发帖" wide>有什么想分享？</GuestLoginButton>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <GuestLoginButton className="grid size-10 place-items-center rounded-full text-slate-600 hover:bg-slate-100" label="添加表情" message="登录后可添加表情"><SmilePlus size={22} /></GuestLoginButton>
+        <p className="min-w-0 text-[13px] font-medium text-slate-500">{composerHint}</p>
+      </div>
+      <GuestLoginButton className={sendButton} message="登录后可发帖"><Send size={17} />发帖</GuestLoginButton>
+    </div>
+  </SurfaceCard>;
+  return <SignedInBuddyPostComposer />;
+}
+
+function SignedInBuddyPostComposer() {
   const [content, setContent] = useState("");
   const [emojis, setEmojis] = useState<EmojiItem[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -203,7 +221,7 @@ export function BuddyPostComposer() {
           <textarea
             ref={textareaRef}
             aria-describedby="buddy-post-content-hint"
-            className="input min-h-14 max-h-[400px] resize-none overflow-y-hidden rounded-2xl border-0 bg-slate-50/90 px-4 py-3 text-[15px] font-medium leading-7 text-ink shadow-none placeholder:text-slate-400"
+            className={composerField}
             disabled={submitting}
             name="content"
             placeholder="有什么想分享？"
@@ -282,11 +300,11 @@ export function BuddyPostComposer() {
                 ) : null}
               </div>
 
-              <p id="buddy-post-content-hint" className="min-w-0 text-[13px] font-medium text-slate-500">仅支持文字和表情，不能包含超链接、图片、视频或音频。</p>
+              <p id="buddy-post-content-hint" className="min-w-0 text-[13px] font-medium text-slate-500">{composerHint}</p>
             </div>
 
             <button
-              className="primary-button min-h-12 min-w-[92px] rounded-2xl px-5 text-[15px] disabled:cursor-not-allowed disabled:opacity-60"
+              className={sendButton}
               disabled={submitting}
               type="submit"
             >

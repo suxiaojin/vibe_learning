@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
 import { ProjectDiamondPrice } from "@/components/ai-study/project-diamond-price";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
+import { GuestLoginNotice, useGuestLoginReminder } from "@/components/guest-login-reminder";
 import { useProjectPurchase } from "@/components/ai-study/use-project-purchase";
 
 type ProjectStatus = "draft" | "processing" | "ready" | "failed" | "archived";
@@ -22,12 +23,13 @@ type ProjectCardProps = {
   id: string;
   title: string;
   status: ProjectStatus;
-  masteredCount: number;
-  knowledgeCount: number;
-  sourceCount: number;
-  ownerName: string;
+  masteredCount?: number;
+  knowledgeCount?: number;
+  sourceCount?: number;
+  ownerName?: string;
   ownerProfileHref?: string;
-  learnerText: string;
+  learnerText?: string;
+  guest?: boolean;
   canManage?: boolean;
   contentOverview?: string;
   diamondPrice?: number;
@@ -59,11 +61,12 @@ export function AiStudyProjectCard({
   id,
   title,
   status,
+  guest = false,
   contentOverview = "",
   diamondPrice,
   purchased = false,
   owned = false,
-  ownerName,
+  ownerName = "",
   ownerProfileHref = "",
   canManage = false,
   generationPercent,
@@ -72,6 +75,7 @@ export function AiStudyProjectCard({
   linkedPartCount
 }: ProjectCardProps) {
   const router = useRouter();
+  const { notice, remind } = useGuestLoginReminder();
   const purchase = useProjectPurchase({ kind: "ai", id, title, diamondPrice: diamondPrice ?? 0, purchased, owned });
   const inputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -197,6 +201,10 @@ export function AiStudyProjectCard({
   const canSubmitRename = Boolean(draftTitle.trim()) && !isSaving;
 
   function openProject() {
+    if (guest) {
+      remind();
+      return;
+    }
     if (!canOpenProject || purchase.pending) {
       return;
     }
@@ -334,9 +342,10 @@ export function AiStudyProjectCard({
         }`}
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
-        role={canOpenProject ? "link" : "article"}
+        role={canOpenProject ? guest ? "button" : "link" : "article"}
         tabIndex={canOpenProject ? 0 : -1}
       >
+        {guest && <GuestLoginNotice visible={notice} message="登录后可查看项目" />}
         {isGenerating ? (
           <span className="absolute right-4 top-4 rounded-[10px] bg-[#1f2c16]/85 px-2.5 py-1 text-[13px] font-black text-[#d8ff60] shadow-[0_8px_18px_rgba(15,23,42,0.18)]">
             {shownGenerationPercent}%
@@ -460,7 +469,7 @@ export function AiStudyProjectCard({
           </div>
         ) : null}
       </article>
-      <ProjectPurchaseFeedback {...purchase.dialogProps} />
+      {!guest && <ProjectPurchaseFeedback {...purchase.dialogProps} />}
 
       {cancelOpen ? (
         <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-[165px]">

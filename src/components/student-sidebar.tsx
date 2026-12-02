@@ -3,7 +3,10 @@ import Link from "next/link";
 import { Bell, BookMarked, Gem, GraduationCap, HelpCircle, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
 import { StudentSidebarAvatar } from "@/components/student-sidebar-avatar";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestPlanSelection, recordGuestDailyVisit } from "@/lib/guest-learning";
+import { trialSelectionHref } from "@/lib/trial-course-selection";
+import { GuestAccountLinks } from "@/components/guest-login-reminder";
 import { prisma } from "@/lib/prisma";
 import { ensureDiamondAccount } from "@/lib/rewards";
 import { hasUnreadDiscoveryFeedPosts } from "@/lib/buddy-posts";
@@ -38,9 +41,9 @@ export async function StudentSidebar({
   hideBuddyCircleUnread?: boolean;
   hideChangelogUnread?: boolean;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
   const [footer, navIcons, hasUnreadDiscoveryPosts, hasUnreadChangelogEntries] = await Promise.all([
-    getStudentSidebarAccount(user),
+    user ? getStudentSidebarAccount(user) : getGuestSidebarAccount(),
     getSystemSettings([
       "studentNavIconLearnKey",
       "studentNavIconCourseCenterKey",
@@ -49,13 +52,34 @@ export async function StudentSidebar({
       "studentNavIconProfileKey",
       "studentNavIconMoreKey"
     ]),
-    user.role === "student" && !hideBuddyCircleUnread ? hasUnreadDiscoveryFeedPosts(user.id) : Promise.resolve(false),
-    user.role === "student" && !hideChangelogUnread ? hasUnreadChangelogs(user.id) : Promise.resolve(false)
+    user?.role === "student" && !hideBuddyCircleUnread ? hasUnreadDiscoveryFeedPosts(user.id) : Promise.resolve(false),
+    user?.role === "student" && !hideChangelogUnread ? hasUnreadChangelogs(user.id) : Promise.resolve(false)
   ]);
 
   return (
-    <aside className="hidden border-r border-slate-200/80 bg-white lg:block">
-      <div className="sticky top-0 flex min-h-dvh flex-col px-5 py-6">
+    <aside className="border-slate-200/80 bg-white lg:border-r">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 lg:hidden">
+        <nav className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-medium" aria-label="学生导航">
+          {([["learn", text.learn], ["course-center", text.courseCenter], ["study-buddy", text.studyBuddy], ["buddy-circle", text.buddyCircle], ["me", text.profile]] as const).map(([key, label]) => (
+            <Link aria-current={active === key ? "page" : undefined} className={cn(active === key && "font-bold text-teal")} href={`/${key}`} key={key}>{label}</Link>
+          ))}
+          <details className="relative">
+            <summary className="cursor-pointer">{text.more}</summary>
+            <div className="absolute left-0 top-full z-40 mt-2 grid min-w-32 rounded-xl border border-slate-200 bg-white p-2 shadow-card">
+              <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/help">{text.help}</Link>
+              {user && <>
+                <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/notifications">{text.notifications}</Link>
+                <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/settings?tab=blocked-users">{text.settings}</Link>
+                <form action="/api/auth/logout" method="post">
+                  <button className="w-full rounded px-2 py-2 text-left hover:bg-slate-50" type="submit">{text.logout}</button>
+                </form>
+              </>}
+            </div>
+          </details>
+        </nav>
+        {footer}
+      </div>
+      <div className="sticky top-0 hidden min-h-dvh flex-col px-5 py-6 lg:flex">
         <div className="mb-8 px-2">
           <p className="text-[28px] font-bold leading-tight text-teal">Vibe Learning</p>
         </div>
@@ -67,6 +91,7 @@ export async function StudentSidebar({
           <StudentNavItem active={active === "me"} href="/me" icon={<StudentNavIcon fallback={<UserRound size={22} />} iconKey="profile" storageKey={navIcons.studentNavIconProfileKey} />} label={text.profile} />
           <MoreMenu
             active={active === "notifications" || active === "settings" || active === "help"}
+            guest={!user}
             icon={<StudentNavIcon fallback={<MoreHorizontal size={20} />} iconKey="more" storageKey={navIcons.studentNavIconMoreKey} />}
             unreadChangelog={hasUnreadChangelogEntries && !hideChangelogUnread}
           />
@@ -100,7 +125,12 @@ function StudentNavIcon({
   );
 }
 
-async function getStudentSidebarAccount(user: Awaited<ReturnType<typeof requireUser>>) {
+async function getGuestSidebarAccount() {
+  const [selection] = await Promise.all([getGuestPlanSelection(), recordGuestDailyVisit()]);
+  return <GuestAccountLinks loginHref={trialSelectionHref("/login", selection)} registerHref={trialSelectionHref("/register", selection)} />;
+}
+
+async function getStudentSidebarAccount(user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>) {
   const [diamondAccount, fullUser, notificationBellData] = await Promise.all([
     ensureDiamondAccount(user.id),
     prisma.user.findUnique({
@@ -171,7 +201,7 @@ function StudentNavItem({
   );
 }
 
-function MoreMenu({ active, icon, unreadChangelog }: { active: boolean; icon: ReactNode; unreadChangelog: boolean }) {
+function MoreMenu({ active, guest, icon, unreadChangelog }: { active: boolean; guest: boolean; icon: ReactNode; unreadChangelog: boolean }) {
   return (
     <div className="group relative">
       <button
@@ -191,7 +221,7 @@ function MoreMenu({ active, icon, unreadChangelog }: { active: boolean; icon: Re
 
       <div className="invisible absolute bottom-0 left-full z-40 w-56 translate-x-2 pl-2 opacity-0 transition duration-150 group-hover:visible group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-x-0 group-focus-within:opacity-100">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white py-2 shadow-[0_8px_28px_rgba(15,23,42,0.16)]">
-          <div className="border-b border-slate-200 px-5 py-3">
+          {!guest && <><div className="border-b border-slate-200 px-5 py-3">
             <p className="text-sm font-semibold text-slate-700">{text.moreTitle}</p>
             <p className="mt-1 text-xs font-medium text-slate-400">{text.moreHint}</p>
           </div>
@@ -202,17 +232,17 @@ function MoreMenu({ active, icon, unreadChangelog }: { active: boolean; icon: Re
           <Link className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/settings?tab=blocked-users">
             <Settings size={18} />
             {text.settings}
-          </Link>
+          </Link></>}
           <Link className="flex w-full items-center justify-between px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/help">
             <span className="flex items-center gap-3"><HelpCircle size={18} />{text.help}</span>
             {unreadChangelog ? <span aria-label="有未读更新日志" className="size-2 shrink-0 rounded-full bg-coral" /> : null}
           </Link>
-          <form action="/api/auth/logout" method="post">
+          {!guest && <form action="/api/auth/logout" method="post">
             <button className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" type="submit">
               <LogOut size={18} />
               {text.logout}
             </button>
-          </form>
+          </form>}
         </div>
       </div>
     </div>

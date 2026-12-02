@@ -8,7 +8,10 @@ import {
 } from "@/lib/email-verification";
 import type { UserRole } from "@prisma/client";
 import { createSession } from "@/lib/auth";
+import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
 import { prisma } from "@/lib/prisma";
+import { studentAuthDestination } from "@/lib/student-auth-destination";
+import { readTrialSelection } from "@/lib/trial-course-selection";
 
 export const runtime = "nodejs";
 
@@ -29,6 +32,8 @@ export async function POST(request: Request) {
     email?: unknown;
     emailCode?: unknown;
     agreement?: unknown;
+    trialSelection?: { regionId?: unknown; majorId?: unknown; publicSubjectId?: unknown };
+    returnTo?: unknown;
   } | null;
 
   const email = normalizeEmail(String(body?.email || ""));
@@ -144,12 +149,15 @@ export async function POST(request: Request) {
   }
 
   await createSession(loggedInUser);
+  await tryClaimGuestLearning(loggedInUser.id, true);
+  const trial = body?.trialSelection;
+  const redirectTo = await studentAuthDestination(loggedInUser.id, readTrialSelection(trial?.regionId, trial?.majorId, trial?.publicSubjectId), body?.returnTo);
 
   return NextResponse.json({
     ok: true,
     data: {
       message: "登录成功",
-      redirectTo: "/learn"
+      redirectTo
     }
   });
 }

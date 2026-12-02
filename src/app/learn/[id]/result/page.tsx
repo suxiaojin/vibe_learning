@@ -3,17 +3,21 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { BookOpenCheck, CheckCircle2, ChevronRight, Circle, Flame, RotateCcw, Star, Trophy, XCircle } from "lucide-react";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { ChallengeDifficultyStars } from "@/components/challenge-difficulty-stars";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { RichTextContent } from "@/components/rich-text-content";
 import { ShareToBuddyButton, type ShareCopySuggestion } from "@/components/share-to-buddy-button";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { WrongQuestionAi } from "@/components/wrong-question-ai";
 import type { BuddyShareCard } from "@/lib/buddy-share-cards";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestAttempts, getGuestLearningPath } from "@/lib/guest-learning";
+import { publicQuestionHtml } from "@/lib/guest-question-html";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
 import { prisma } from "@/lib/prisma";
 import { getSystemSettings } from "@/lib/system-settings";
-import { getSyllabusSectionForStudent } from "@/lib/syllabus-learning";
+import { findSyllabusPathSection, getSyllabusSectionForStudent } from "@/lib/syllabus-learning";
 import { cn } from "@/lib/utils";
 
 type Option = {
@@ -219,6 +223,66 @@ function buildHistoryHref({
   return `/learn/${sectionId}/result?${query.toString()}#${anchor}`;
 }
 
+async function loadGuestResult(guestId: string, sectionId: string, historyLimit: number, requestedId?: string) {
+  const where = { guestSessionId: guestId, syllabusItemId: sectionId, completedAt: { not: null } };
+  const parsedId = z.string().uuid().safeParse(requestedId);
+  const [rows, count, requested] = await Promise.all([
+    prisma.guestChallengeQuiz.findMany({ where, orderBy: [{ completedAt: "desc" }, { id: "desc" }], take: historyLimit + 1 }),
+    prisma.guestChallengeQuiz.count({ where }),
+    parsedId.success ? prisma.guestChallengeQuiz.findFirst({ where: { ...where, id: parsedId.data } }) : null
+  ]);
+  const records = requested && !rows.some(({ id }) => id === requested.id) ? [...rows, requested] : rows;
+  const versions = await prisma.chapterChallengeVersion.findMany({
+    where: { chapterId: sectionId, purpose: "challenge", id: { in: records.map((record) => record.chapterChallengeVersionId) } },
+    select: { id: true, version: true, status: true, difficultyRating: true }
+  });
+  const summaries = new Map<string, SessionSummary>(records.map((record) => [record.id, {
+    id: record.id,
+    totalCount: record.totalCount,
+    correctCount: record.correctCount,
+    score: record.score,
+    diamondRewardAmount: 0,
+    completedAt: record.completedAt,
+    updatedAt: record.completedAt || record.startedAt,
+    chapterChallengeVersion: versions.find(({ id }) => id === record.chapterChallengeVersionId) || null,
+    attempts: getGuestAttempts(record)
+  }]));
+  return {
+    count,
+    rows: rows.map(({ id }) => summaries.get(id)!),
+    current: requested ? summaries.get(requested.id) || null : null,
+    requested,
+    found: !requestedId || Boolean(requested)
+  };
+}
+
+async function loadGuestResultDetails(record: NonNullable<Awaited<ReturnType<typeof loadGuestResult>>["requested"]>): Promise<SessionDetail> {
+  const attempts = getGuestAttempts(record);
+  const questions = await prisma.question.findMany({
+    where: {
+      id: { in: attempts.map(({ questionId }) => questionId) },
+      status: "published",
+      challengeQuestions: { some: { challengeVersion: { id: record.chapterChallengeVersionId, chapterId: record.syllabusItemId, purpose: "challenge", status: "published" } } }
+    },
+    select: { id: true, ...sessionDetailSelect.attempts.select.question.select }
+  });
+  const questionsById = new Map(questions.map((question) => [question.id, question]));
+  return { attempts: attempts.flatMap((attempt) => {
+    const question = questionsById.get(attempt.questionId);
+    if (!question) return [];
+    return [{
+      ...attempt, id: attempt.questionId, sessionId: record.id,
+      question: {
+        ...question,
+        stem: publicQuestionHtml(question.stem),
+        options: coerceOptions(question.options).map(({ key, text }) => ({ key, text: publicQuestionHtml(text) })),
+        answer: (Array.isArray(question.answer) ? question.answer : [question.answer]).map((answer) => publicQuestionHtml(String(answer ?? ""))),
+        analysis: question.showAnalysis ? publicQuestionHtml(question.analysis) : ""
+      }
+    }];
+  }) };
+}
+
 export default async function QuizResultPage({
   params,
   searchParams
@@ -226,11 +290,14 @@ export default async function QuizResultPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ sessionId?: string; historyLimit?: string; details?: string }>;
 }) {
-  const [{ id }, query, user] = await Promise.all([params, searchParams, requireUser()]);
+  const [{ id }, query, user] = await Promise.all([params, searchParams, getCurrentUser()]);
   const historyLimit = normalizeHistoryLimit(query?.historyLimit);
+  const guest = user ? null : await getGuestLearningPath();
+  const guestResult = guest ? await loadGuestResult(guest.session.id, id, historyLimit, query?.sessionId) : null;
+  if (!user && (!guest || !guestResult?.found)) redirect("/learn");
   const [access, sessions, historyCount, chapterChallengeCount, settings] = await Promise.all([
-    getSyllabusSectionForStudent(user.id, id),
-    prisma.quizSession.findMany({
+    user ? getSyllabusSectionForStudent(user.id, id) : guest && findSyllabusPathSection(guest.groups, id),
+    user ? prisma.quizSession.findMany({
       where: {
         userId: user.id,
         syllabusItemId: id,
@@ -239,14 +306,14 @@ export default async function QuizResultPage({
       select: sessionSummarySelect,
       orderBy: [{ completedAt: "desc" }, { updatedAt: "desc" }],
       take: historyLimit + 1
-    }),
-    prisma.quizSession.count({
+    }) : guestResult?.rows || [],
+    user ? prisma.quizSession.count({
       where: {
         userId: user.id,
         syllabusItemId: id,
         status: "completed"
       }
-    }),
+    }) : guestResult?.count || 0,
     prisma.chapterChallengeVersion.count({
       where: {
         chapterId: id,
@@ -261,16 +328,17 @@ export default async function QuizResultPage({
   if (!access) {
     redirect("/learn");
   }
+  const quizHref = user ? `/learn/${id}` : `/learn/guest/${id}`;
 
   const visibleSessions = sessions.slice(0, historyLimit);
   const hasMoreHistory = sessions.length > historyLimit && historyLimit < MAX_HISTORY_LIMIT;
   let currentSession = query?.sessionId
-    ? visibleSessions.find((session) => session.id === query.sessionId) || null
+    ? visibleSessions.find((session) => session.id === query.sessionId) || guestResult?.current || null
     : visibleSessions[0] || null;
-  if (query?.sessionId && !currentSession) {
+  if (query?.sessionId && !currentSession && user) {
     currentSession = await prisma.quizSession.findFirst({
       where: {
-        id: query.sessionId,
+        OR: [{ id: query.sessionId }, { guestSourceQuizId: query.sessionId }],
         userId: user.id,
         syllabusItemId: id,
         status: "completed"
@@ -287,7 +355,7 @@ export default async function QuizResultPage({
             <h1 className="text-2xl font-semibold text-ink">暂无答题记录</h1>
             <p className="mt-2 text-sm font-medium text-slate-500">完成一次答题后，这里会展示每次作答的对题和错题。</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link className={themedPrimaryButtonClass} href={`/learn/${id}?restart=1`}>开始答题</Link>
+              <Link className={themedPrimaryButtonClass} href={`${quizHref}?restart=1`}>开始答题</Link>
               <Link className={themedSecondaryButtonClass} href={`/learn?course=${access.group.key}&chapter=${access.chapter.id}`}>返回学习路线</Link>
             </div>
           </section>
@@ -311,7 +379,7 @@ export default async function QuizResultPage({
   const submittedAt = currentSession.completedAt || currentSession.updatedAt;
   const currentChapterIndex = access.course.chapters.findIndex((chapter) => chapter.id === access.chapter.id);
   const hasNextChapterInCourse = currentChapterIndex >= 0 && currentChapterIndex < access.course.chapters.length - 1;
-  const resultShareCard = hasScoredQuestions
+  const resultShareCard = user && hasScoredQuestions
     ? buildResultShareCard({
         chapterTitle: access.chapter.title,
         correct,
@@ -329,7 +397,7 @@ export default async function QuizResultPage({
   const resultShareSuggestions = getResultShareSuggestions(passed);
   const historyGroups = groupHistorySessions(visibleSessions);
   const showHistoryDetails = query?.details === "1";
-  const detailedSession = showHistoryDetails
+  const detailedSession = showHistoryDetails && user
     ? await prisma.quizSession.findFirst({
         where: {
           id: currentSession.id,
@@ -339,7 +407,9 @@ export default async function QuizResultPage({
         },
         select: sessionDetailSelect
       })
-    : null;
+    : showHistoryDetails && guestResult?.requested ? await loadGuestResultDetails(guestResult.requested) : null;
+  const nextId = access.group.sectionIds[access.group.sectionIds.indexOf(id) + 1];
+  const guestNextSection = guest && nextId ? findSyllabusPathSection(guest.groups, nextId) : null;
   const selectedCorrectAttempts = detailedSession?.attempts.filter(
     (attempt) => attempt.gradingStatus === "auto_graded" && attempt.isCorrect
   ) ?? [];
@@ -415,7 +485,8 @@ export default async function QuizResultPage({
               : "还差一点，再练一次"}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <Link className={themedPrimaryButtonClass} href={`/learn/${id}?restart=1&fromSessionId=${currentSession.id}`}>再练一次</Link>
+            <Link className={themedPrimaryButtonClass} href={`${quizHref}?restart=1&fromSessionId=${currentSession.id}`}>再练一次</Link>
+            {guest && <GuestLoginButton className={`${themedSecondaryButtonClass} min-h-12`} message="登录后可分享到一起上岸">分享到一起上岸</GuestLoginButton>}
             {resultShareCard ? (
               <ShareToBuddyButton
                 buttonClassName={`${themedSecondaryButtonClass} min-h-12`}
@@ -427,6 +498,7 @@ export default async function QuizResultPage({
               />
             ) : null}
             <Link className={themedSecondaryButtonClass} href={`/learn?course=${access.group.key}&chapter=${access.chapter.id}`}>返回学习路线</Link>
+            {guestNextSection && !guestNextSection.locked && passed && <Link className={themedPrimaryButtonClass} href={`/learn/guest/${nextId}`}>继续下一关</Link>}
           </div>
         </div>
       </section>
@@ -455,6 +527,7 @@ export default async function QuizResultPage({
                 {group.sessions.map((session) => (
                   <HistorySessionCard
                     currentSessionId={currentSession.id}
+                    guest={Boolean(guest)}
                     historyLimit={historyLimit}
                     key={session.id}
                     sectionId={id}
@@ -487,10 +560,10 @@ export default async function QuizResultPage({
             </div>
           </div>
 
-          <AttemptGroup attempts={selectedCorrectAttempts} title="做对的题" tone="correct" />
-          <AttemptGroup attempts={selectedWrongAttempts} title="做错的题" tone="wrong" />
+          <AttemptGroup attempts={selectedCorrectAttempts} guest={Boolean(guest)} title="做对的题" tone="correct" />
+          <AttemptGroup attempts={selectedWrongAttempts} guest={Boolean(guest)} title="做错的题" tone="wrong" />
           {selectedUngradedAttempts.length > 0 ? (
-            <AttemptGroup attempts={selectedUngradedAttempts} title="主观题（不计分）" tone="ungraded" />
+            <AttemptGroup attempts={selectedUngradedAttempts} guest={Boolean(guest)} title="主观题（不计分）" tone="ungraded" />
           ) : null}
         </section>
       ) : null}
@@ -501,12 +574,14 @@ export default async function QuizResultPage({
 
 function HistorySessionCard({
   session,
+  guest,
   currentSessionId,
   sectionId,
   historyLimit,
   showHistoryDetails
 }: {
   session: SessionSummary;
+  guest: boolean;
   currentSessionId: string;
   sectionId: string;
   historyLimit: number;
@@ -544,7 +619,7 @@ function HistorySessionCard({
         <p className="text-sm font-semibold text-slate-600">{formatHistoryDateTime(completedAt)}</p>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="badge bg-[var(--challenge-icon-muted)] text-[var(--challenge-accent)]">AI解释</span>
-          {challengeNumber ? (
+          {challengeNumber && guest ? <span className="badge bg-sky-50 text-sky-500">关卡 {challengeNumber}</span> : challengeNumber ? (
             <Link
               aria-label={`重做关卡${challengeNumber}`}
               className="badge bg-sky-50 text-sky-500 transition hover:bg-sky-100 hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
@@ -598,10 +673,12 @@ function HistorySessionCard({
 
 function AttemptGroup({
   attempts,
+  guest,
   title,
   tone
 }: {
   attempts: AttemptWithQuestion[];
+  guest: boolean;
   title: string;
   tone: "correct" | "wrong" | "ungraded";
 }) {
@@ -616,7 +693,7 @@ function AttemptGroup({
       ) : (
         <div className="mt-3 space-y-4">
           {attempts.map((attempt) => (
-            <AttemptCard key={attempt.id} attempt={attempt} tone={tone} />
+            <AttemptCard key={attempt.id} attempt={attempt} guest={guest} tone={tone} />
           ))}
         </div>
       )}
@@ -626,9 +703,11 @@ function AttemptGroup({
 
 function AttemptCard({
   attempt,
+  guest,
   tone
 }: {
   attempt: AttemptWithQuestion;
+  guest: boolean;
   tone: "correct" | "wrong" | "ungraded";
 }) {
   const options = coerceOptions(attempt.question.options);
@@ -661,7 +740,9 @@ function AttemptCard({
           <RichTextContent className="mt-2 block text-sm leading-6 text-slate-700" value={attempt.question.analysis} zoomable />
         </div>
       ) : null}
-      {attempt.question.showAiExplanation ? (
+      {attempt.question.showAiExplanation && guest ? <div className="mt-3">
+        <GuestLoginButton className={themedAiButtonClass} message="登录后可使用 AI 解释">AI解释</GuestLoginButton>
+      </div> : attempt.question.showAiExplanation ? (
         <WrongQuestionAi
           buttonClassName={themedAiButtonClass}
           followUpButtonClassName={themedPrimaryButtonClass}

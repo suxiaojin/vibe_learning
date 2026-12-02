@@ -159,18 +159,37 @@ export async function listAiStudyProjects(ownerId: string, input: unknown = {}) 
   return attachAiStudyGenerationProgress(projects, { loadTasksOnMiss: true });
 }
 
+const publicAiStudyCatalogWhere = {
+  visibility: "public",
+  deletedAt: null,
+  OR: [
+    { status: "ready" },
+    { canonicalProjectId: { not: null }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } },
+    { partProjects: { some: { deletedAt: null } }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } }
+  ]
+} satisfies Prisma.AiStudyProjectWhereInput;
+
+export async function listGuestPublicAiStudyProjects() {
+  return prisma.aiStudyProject.findMany({
+    where: {
+      ...publicAiStudyCatalogWhere,
+      AND: [{ OR: [
+        { canonicalProjectId: null },
+        { canonicalProject: { is: publicAiStudyCatalogWhere } }
+      ] }]
+    },
+    orderBy: [{ createdAt: "desc" }],
+    select: {
+      id: true, title: true, description: true, diamondPrice: true, partIndex: true, partCount: true, canonicalProjectId: true,
+      canonicalProject: { select: { diamondPrice: true } }
+    }
+  });
+}
+
 export async function listPublicAiStudyProjects(input: { take?: number } = {}) {
   const take = typeof input.take === "number" ? Math.max(1, Math.min(input.take, 200)) : undefined;
   const projects = await prisma.aiStudyProject.findMany({
-    where: {
-      visibility: "public",
-      deletedAt: null,
-      OR: [
-        { status: "ready" },
-        { canonicalProjectId: { not: null }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } },
-        { partProjects: { some: { deletedAt: null } }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } }
-      ]
-    },
+    where: publicAiStudyCatalogWhere,
     orderBy: [{ createdAt: "desc" }],
     ...(take ? { take } : {}),
     include: {

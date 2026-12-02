@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guestLearningCookie, guestLearningCookieOptions, isGuestLearningToken } from "@/lib/guest-session-cookie";
 
 type AppSurface = "all" | "student" | "admin";
 
 const publicAssetPattern = /\.(?:avif|css|gif|ico|jpg|jpeg|js|map|png|svg|txt|webmanifest|webp|xml)$/i;
+const guestPagePattern = /^\/(?:course-center|learn|mock-tests\/special|study-buddy|buddy-circle|me|help)(?:\/|$)/;
 
 function getAppSurface(request: NextRequest): AppSurface {
   const configuredSurface = process.env.APP_SURFACE;
@@ -43,17 +45,32 @@ function notFound(pathname: string) {
   return new NextResponse("Not found", { status: 404 });
 }
 
+function studentResponse(request: NextRequest) {
+  if (request.method !== "GET" || !guestPagePattern.test(request.nextUrl.pathname) ||
+      isPublicAsset(request.nextUrl.pathname) || request.cookies.has("vl_session") ||
+      isGuestLearningToken(request.cookies.get(guestLearningCookie)?.value) ||
+      request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch") {
+    return NextResponse.next();
+  }
+
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  request.cookies.set(guestLearningCookie, token);
+  const response = NextResponse.next({ request: { headers: request.headers } });
+  response.cookies.set(guestLearningCookie, token, guestLearningCookieOptions());
+  return response;
+}
+
 export function middleware(request: NextRequest) {
   const surface = getAppSurface(request);
   const { pathname } = request.nextUrl;
 
   if (surface === "all") {
-    return NextResponse.next();
+    return studentResponse(request);
   }
 
   const adminPath = isAdminPath(pathname);
   if (surface === "student") {
-    return adminPath ? notFound(pathname) : NextResponse.next();
+    return adminPath ? notFound(pathname) : studentResponse(request);
   }
 
   if (adminPath || isPublicAsset(pathname)) {

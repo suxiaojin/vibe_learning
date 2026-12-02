@@ -15,6 +15,13 @@ export const pastExamPurchaseSchema = z.object({
 
 export async function pastExamScope(userId: string, courseKey: "major" | "public_subject", db: Db = prisma): Promise<Prisma.ExamPaperWhereInput> {
   const profile = await db.studentProfile.findUnique({ where: { userId }, select: { regionId: true, majorId: true, publicSubjectId: true } });
+  return publishedPastExamScope(profile, courseKey);
+}
+
+export function publishedPastExamScope(
+  profile: { regionId: string | null; majorId: string | null; publicSubjectId: string | null } | null,
+  courseKey: "major" | "public_subject"
+): Prisma.ExamPaperWhereInput {
   const ownerId = courseKey === "major" ? profile?.majorId : profile?.publicSubjectId;
   return {
     ...(profile?.regionId && ownerId ? { regionId: profile.regionId, ...(courseKey === "major" ? { majorId: ownerId } : { publicSubjectId: ownerId }) } : { id: { in: [] } }),

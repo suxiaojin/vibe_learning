@@ -651,6 +651,7 @@ model RegionMajor {
   region                   Region                  @relation(fields: [regionId], references: [id], onDelete: Cascade)
   major                    Major                   @relation(fields: [majorId], references: [id], onDelete: Cascade)
   aiExplainPromptProfile   AiExplainPromptProfile? @relation(fields: [aiExplainPromptProfileId], references: [id], onDelete: SetNull)
+  homepageTrial            HomepageTrialConfig?
   createdAt                DateTime                @default(now())
 
   @@unique([regionId, majorId])
@@ -658,6 +659,33 @@ model RegionMajor {
   @@index([majorId])
   @@index([aiExplainPromptProfileId])
   @@map("region_majors")
+}
+
+model HomepageTrialConfig {
+  regionId            String
+  majorId             String
+  revision            Int                     @default(0)
+  targetQuestionCount Int                     @default(3)
+  draftQuestionIds    String[]                @default([])
+  binding             RegionMajor             @relation(fields: [regionId, majorId], references: [regionId, majorId], onDelete: Cascade)
+  questions           HomepageTrialQuestion[]
+
+  @@id([regionId, majorId])
+  @@map("homepage_trial_configs")
+}
+
+model HomepageTrialQuestion {
+  regionId   String
+  majorId    String
+  questionId String
+  sortOrder  Int
+  config     HomepageTrialConfig @relation(fields: [regionId, majorId], references: [regionId, majorId], onDelete: Cascade)
+  question   Question            @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([regionId, majorId, questionId])
+  @@index([regionId, majorId, sortOrder])
+  @@index([questionId])
+  @@map("homepage_trial_questions")
 }
 
 model StudentProfile {
@@ -838,6 +866,7 @@ model Question {
   wrongQuestions     WrongQuestion[]
   aiConversations    AiConversation[]
   challengeQuestions ChapterChallengeQuestion[]
+  homepageTrials     HomepageTrialQuestion[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
@@ -975,6 +1004,7 @@ model QuizSession {
   userId                    String
   syllabusItemId            String
   chapterChallengeVersionId String?
+  guestSourceQuizId         String?
   status                    QuizSessionStatus        @default(in_progress)
   currentIndex              Int                      @default(0)
   score                     Int?
@@ -991,9 +1021,55 @@ model QuizSession {
   attempts                  QuestionAttempt[]
 
   @@index([userId, syllabusItemId, status, updatedAt])
+  @@index([userId, syllabusItemId, guestSourceQuizId], map: "quiz_sessions_guest_source_idx")
   @@index([syllabusItemId])
   @@index([chapterChallengeVersionId])
   @@map("quiz_sessions")
+}
+
+model GuestLearningSession {
+  id         String               @id
+  regionId   String?
+  majorId    String?
+  publicSubjectId String?
+  expiresAt  DateTime
+  quizzes    GuestChallengeQuiz[]
+  dailyLogins GuestDailyLogin[]
+
+  @@index([expiresAt])
+  @@map("guest_learning_sessions")
+}
+
+model GuestDailyLogin {
+  guestSessionId String
+  guestSession   GuestLearningSession @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+  occurredOn     DateTime             @db.Date
+  createdAt      DateTime
+  amount         Int
+  balanceAfter   Int
+  note           String
+  metadata       Json
+
+  @@id([guestSessionId, occurredOn])
+  @@map("guest_daily_logins")
+}
+
+model GuestChallengeQuiz {
+  id                        String               @id
+  guestSessionId            String
+  guestSession              GuestLearningSession @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+  syllabusItemId            String
+  chapterChallengeVersionId String
+  attempts                  Json
+  score                     Int?
+  correctCount              Int                  @default(0)
+  totalCount                Int                  @default(0)
+  passed                    Boolean              @default(false)
+  startedAt                 DateTime             @default(now())
+  completedAt               DateTime?
+
+  @@index([guestSessionId, syllabusItemId, completedAt], map: "guest_challenge_quizzes_guestSessionId_syllabusItemId_comp_idx")
+  @@map("guest_challenge_quizzes")
 }
 
 model ChapterChallengeVersion {
@@ -1443,6 +1519,7 @@ model BuddyPost {
   shareType          BuddyPostShareType?
   sharePayload       Json?
   originalPostId     String?
+  visibleToGuests    Boolean                 @default(false)
   deletedAt          DateTime?
   author             User                    @relation("BuddyPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   originalPost       BuddyPost?              @relation("BuddyPostReposts", fields: [originalPostId], references: [id], onDelete: Restrict)
@@ -1457,6 +1534,7 @@ model BuddyPost {
   @@index([originalPostId])
   @@index([originalPostId, deletedAt, createdAt])
   @@index([shareType, createdAt])
+  @@index([visibleToGuests, createdAt, id], map: "buddy_posts_guest_feed_idx")
   @@index([deletedAt, createdAt])
   @@map("buddy_posts")
 }

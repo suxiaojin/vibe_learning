@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { SurfaceCard } from "@/components/student-ui";
 import { getFeedFilterOptions, type FeedFilterMajor, type FeedFilterRegion } from "@/lib/buddy-feed-filter-options";
 
-export function BuddyFeedFilters({ majors, params, regions, scope, sort }: {
+const filterButtonClass = "primary-button min-h-11 w-full rounded-xl text-sm";
+const resetButtonClass = "secondary-button min-h-11 rounded-xl px-4 text-sm";
+const filterFieldClass = "input min-h-11 rounded-xl text-sm";
+
+export function BuddyFeedFilters({ guest = false, majors, params, regions, scope, sort }: {
+  guest?: boolean;
   majors: FeedFilterMajor[];
   params?: { province?: string; studySystem?: string; majorId?: string };
   regions: FeedFilterRegion[];
@@ -42,26 +48,37 @@ export function BuddyFeedFilters({ majors, params, regions, scope, sort }: {
   return (
     <SurfaceCard className="border-border-soft/70 bg-surface/80 p-4 shadow-none">
       <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-ink"><SlidersHorizontal className="text-slate-400" size={18} />筛选条件</div>
-      <form className="space-y-3" method="get" onSubmit={() => saveFilters({ province, studySystem, majorId })}>
+      {guest ? <div className="space-y-3">
+        {["省份", "学制", "专业"].map((label) => <div key={label}>
+          <span className="label">{label}</span>
+          <GuestLoginButton className={`${filterFieldClass} flex w-full items-center justify-between text-left`} label={`筛选${label}`} message={`登录后可按${label}筛选`} wide>
+            全部{label}<ChevronDown size={16} aria-hidden="true" />
+          </GuestLoginButton>
+        </div>)}
+        <div className="flex items-center gap-2 pt-1">
+          <div className="flex-1"><GuestLoginButton className={filterButtonClass} message="登录后可筛选动态" wide>筛选</GuestLoginButton></div>
+          <GuestLoginButton className={resetButtonClass} message="登录后可调整筛选条件">重置</GuestLoginButton>
+        </div>
+      </div> : <form className="space-y-3" method="get" onSubmit={() => saveFilters({ province, studySystem, majorId })}>
         <input name="tab" type="hidden" value={scope} />
         <input name="sort" type="hidden" value={sort} />
         <label className="block"><span className="label">省份</span>
-          <select className="input min-h-11 rounded-xl text-sm" name="province" value={province} onChange={(event) => changeProvince(event.target.value)}>
+          <select className={filterFieldClass} name="province" value={province} onChange={(event) => changeProvince(event.target.value)}>
             <option value="">全部省份</option>{options.provinces.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">学制</span>
-          <select className="input min-h-11 rounded-xl text-sm" name="studySystem" value={studySystem} onChange={(event) => changeStudySystem(event.target.value)}>
+          <select className={filterFieldClass} name="studySystem" value={studySystem} onChange={(event) => changeStudySystem(event.target.value)}>
             <option value="">全部学制</option>{options.studySystems.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">专业</span>
-          <select className="input min-h-11 rounded-xl text-sm" name="majorId" value={majorId} onChange={(event) => setMajorId(event.target.value)}>
+          <select className={filterFieldClass} name="majorId" value={majorId} onChange={(event) => setMajorId(event.target.value)}>
             <option value="">全部专业</option>{options.majors.map((major) => <option key={major.id} value={major.id}>{major.name}</option>)}
           </select>
         </label>
-        <div className="flex gap-2 pt-1"><button className="primary-button min-h-11 flex-1 rounded-xl text-sm" type="submit">筛选</button><a className="secondary-button min-h-11 rounded-xl px-4 text-sm" href={`/buddy-circle?tab=${scope}&province=&studySystem=&majorId=`} onClick={() => saveFilters({ province: "", studySystem: "", majorId: "" })}>重置</a></div>
-      </form>
+        <div className="flex gap-2 pt-1"><button className={filterButtonClass} type="submit">筛选</button><a className={resetButtonClass} href={`/buddy-circle?tab=${scope}&province=&studySystem=&majorId=`} onClick={() => saveFilters({ province: "", studySystem: "", majorId: "" })}>重置</a></div>
+      </form>}
     </SurfaceCard>
   );
 }

@@ -5,6 +5,7 @@ import { BookOpen, FileText, ShieldCheck } from "lucide-react";
 import { ProjectDiamondPrice } from "@/components/ai-study/project-diamond-price";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { useProjectPurchase } from "@/components/ai-study/use-project-purchase";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 
 export type OfficialStudyMaterialCardItem = {
   kind: "official-material";
@@ -18,14 +19,22 @@ export type OfficialStudyMaterialCardItem = {
   purchased?: boolean;
 };
 
-export function OfficialStudyMaterialCard({ material }: { material: OfficialStudyMaterialCardItem }) {
+const materialCardClass = "group relative block h-[206px] w-full max-w-[284px] overflow-hidden rounded-[24px] border border-[#dcefe0] bg-[linear-gradient(145deg,#ffffff_0%,#fbfffc_62%,#f0faef_100%)] p-5 text-left shadow-[0_2px_30px_rgba(83,108,143,0.05)] outline-none transition hover:-translate-y-0.5 hover:border-[#bde3c3] hover:shadow-[0_10px_34px_rgba(24,130,48,0.10)] focus-visible:ring-4 focus-visible:ring-[#16a329]/20";
+
+export function OfficialStudyMaterialCard({ material, guest = false }: { material: OfficialStudyMaterialCardItem; guest?: boolean }) {
+  if (guest) return <GuestLoginButton className={materialCardClass} label={`查看 ${material.title}`} message="登录后可查看项目" wide>
+    <MaterialCardContent material={material} diamondPrice={material.diamondPrice} />
+  </GuestLoginButton>;
+  return <SignedInMaterialCard material={material} />;
+}
+
+function SignedInMaterialCard({ material }: { material: OfficialStudyMaterialCardItem }) {
   const purchase = useProjectPurchase({ ...material, kind: "official" });
-  const description = material.description.trim();
   return (
     <>
     <Link
       aria-busy={purchase.pending}
-      className="group relative h-[206px] w-full max-w-[284px] overflow-hidden rounded-[24px] border border-[#dcefe0] bg-[linear-gradient(145deg,#ffffff_0%,#fbfffc_62%,#f0faef_100%)] p-5 shadow-[0_2px_30px_rgba(83,108,143,0.05)] outline-none transition hover:-translate-y-0.5 hover:border-[#bde3c3] hover:shadow-[0_10px_34px_rgba(24,130,48,0.10)] focus-visible:ring-4 focus-visible:ring-[#16a329]/20"
+      className={materialCardClass}
       href={`/study-buddy/materials/${material.id}`}
       prefetch={false}
       onClick={(event) => {
@@ -33,38 +42,45 @@ export function OfficialStudyMaterialCard({ material }: { material: OfficialStud
         event.preventDefault();
         void purchase.open();
       }}
-    >
-      <div className="flex items-center justify-between gap-2">
+    ><MaterialCardContent material={material} diamondPrice={purchase.diamondPrice} pending={purchase.pending} purchased={purchase.purchased} /></Link>
+    <ProjectPurchaseFeedback {...purchase.dialogProps} />
+    </>
+  );
+}
+
+function MaterialCardContent({ material, diamondPrice, pending, purchased }: {
+  material: OfficialStudyMaterialCardItem; diamondPrice: number; pending?: boolean; purchased?: boolean;
+}) {
+  const description = material.description.trim();
+  return <>
+      <span className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 rounded-md bg-[#eaf8ec] px-2 py-1 text-[11px] font-semibold text-[#108a20]">
           <ShieldCheck size={13} />官方资料
         </span>
         {material.fileType === "word" ? (
           <span className="rounded-md bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">Word</span>
         ) : null}
-      </div>
+      </span>
 
-      <h3 className="mt-3 line-clamp-2 pr-10 text-[18px] font-semibold leading-[1.45] text-[#1d2430]">{material.title}</h3>
+      <span className="mt-3 line-clamp-2 pr-10 text-[18px] font-semibold leading-[1.45] text-[#1d2430]" role="heading" aria-level={3}>{material.title}</span>
       {description ? (
-        <div className="mt-2 w-[190px]">
-          <p className="line-clamp-2 text-[14px] font-normal leading-6 text-[#667085]">{description}</p>
-        </div>
+        <span className="mt-2 block w-[190px]">
+          <span className="line-clamp-2 text-[14px] font-normal leading-6 text-[#667085]">{description}</span>
+        </span>
       ) : null}
 
-      <div className="absolute bottom-[46px] right-5 grid size-12 place-items-center rounded-xl border border-white bg-white/90 text-[#16a329] shadow-[0_7px_18px_rgba(16,24,40,0.10)] transition group-hover:scale-105">
+      <span className="absolute bottom-[46px] right-5 grid size-12 place-items-center rounded-xl border border-white bg-white/90 text-[#16a329] shadow-[0_7px_18px_rgba(16,24,40,0.10)] transition group-hover:scale-105">
         <BookOpen size={24} />
-      </div>
+      </span>
 
-      <div className="absolute bottom-5 left-5 right-5 flex h-7 items-center justify-between gap-3 text-[12px] text-[#98a2b3]">
-        <ProjectDiamondPrice diamondPrice={purchase.diamondPrice} pending={purchase.pending} purchased={purchase.purchased} />
+      <span className="absolute bottom-5 left-5 right-5 flex h-7 items-center justify-between gap-3 text-[12px] text-[#98a2b3]">
+        <ProjectDiamondPrice diamondPrice={diamondPrice} pending={pending} purchased={purchased} />
         <span className="inline-flex shrink-0 items-center gap-1">
           <FileText size={12} />
           {formatBytes(material.fileSizeBytes)}
         </span>
-      </div>
-    </Link>
-    <ProjectPurchaseFeedback {...purchase.dialogProps} />
-    </>
-  );
+      </span>
+  </>;
 }
 
 function formatBytes(value: number) {

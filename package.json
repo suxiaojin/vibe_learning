@@ -32,6 +32,7 @@
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
+    "sanitize-html": "2.18.2",
     "sharp": "^0.34.5",
     "yauzl": "^3.4.0",
     "zod": "^3.23.8"
@@ -41,6 +42,7 @@
     "@types/node": "^22.9.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/sanitize-html": "2.16.2",
     "@types/yauzl": "^3.4.0",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.15.0",

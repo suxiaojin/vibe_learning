@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { apiError, apiOk } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
+import { summarizeChallengeScore } from "@/lib/challenge-score";
 import { answersEqual, bumpStudyStat } from "@/lib/learning";
 import { isQuestionBankAutoGradedForOwner } from "@/lib/question-bank-types";
 import { recordSyllabusSectionProgress, getSyllabusSectionForStudent, getSyllabusSectionQuestionsForStudent } from "@/lib/syllabus-learning";
@@ -89,8 +90,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const score = scoredTotal === 0 ? null : Math.round((correct / scoredTotal) * 100);
-  const passed = scoredTotal === 0 || (score || 0) >= 80;
+  const { score, passed } = summarizeChallengeScore(correct, scoredTotal);
 
   const newlyPassed = await recordSyllabusSectionProgress(user.id, body.sectionId, score, passed);
   const diamondRewards = await bumpStudyStat(user.id, {

@@ -1,8 +1,12 @@
+import { redirect } from "next/navigation";
+import { z } from "zod";
 import { LearningPath } from "@/components/learning-path";
 import { StudentPageShell } from "@/components/student-page-shell";
-import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
-import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestLearningPath } from "@/lib/guest-learning";
+import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
+import { prisma } from "@/lib/prisma";
+import { getStudentLearningPath, selectSyllabusPathGroup, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { getSystemSettings } from "@/lib/system-settings";
 
 export const dynamic = "force-dynamic";
@@ -37,20 +41,19 @@ function selectLearningCourse(group: SyllabusPathGroup | null, requestedChapterI
 export default async function LearnPage({
   searchParams
 }: {
-  searchParams?: Promise<{ chapter?: string; course?: string }>;
+  searchParams?: Promise<{ chapter?: string; course?: string; guestResult?: string }>;
 }) {
-  const user = await requireUser();
-  const params = await searchParams;
-  const [pathState, settings] = await Promise.all([
-    getStudentLearningPath(user.id, params?.course),
+  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
+  if (user) await tryClaimGuestLearning(user.id);
+  const [pathState, guestPath, settings] = await Promise.all([
+    user ? getStudentLearningPath(user.id, params?.course) : null,
+    user ? null : getGuestLearningPath(),
     getSystemSettings(["learningPathTheme"])
   ]);
 
-  if (!pathState.completed) {
-    redirect("/course-center");
-  }
-
-  const currentGroup = pathState.selectedGroup;
+  if (!user && !guestPath) redirect("/course-center");
+  if (pathState && !pathState.completed) redirect("/course-center");
+  const currentGroup = pathState?.selectedGroup || selectSyllabusPathGroup(guestPath?.groups || [], params?.course);
   const currentCourse = selectLearningCourse(currentGroup, params?.chapter);
   const requestedPointId = currentCourse?.chapters.find((chapter) => chapter.id === params?.chapter)?.sections[0]?.id;
 
@@ -74,18 +77,28 @@ export default async function LearnPage({
         )
       }
     : null;
+
+  const map = learningPath?.points.length && coursePath ? (
+    <LearningPath course={coursePath} guestMode={Boolean(guestPath)} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
+  ) : (
+    <div className="mx-auto max-w-2xl pb-24">
+      <div className="panel text-slate-600">{text.empty}</div>
+    </div>
+  );
+
+  if (guestPath) {
+    const resultId = z.string().uuid().safeParse(params?.guestResult);
+    const result = resultId.success ? await prisma.guestChallengeQuiz.findFirst({
+      where: { id: resultId.data, guestSessionId: guestPath.session.id, completedAt: { not: null } },
+      select: { id: true, syllabusItemId: true }
+    }) : null;
+    if (result) redirect(`/learn/${result.syllabusItemId}/result?sessionId=${result.id}`);
+  }
+
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-[1080px]">
       <div className="grid w-full gap-5 xl:grid-cols-[minmax(0,42rem)_180px] xl:items-start xl:justify-center xl:gap-8">
-        <div className="min-w-0">
-          {learningPath && coursePath ? (
-            <LearningPath course={coursePath} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
-          ) : (
-            <div className="mx-auto max-w-2xl pb-24">
-              <div className="panel text-slate-600">{text.empty}</div>
-            </div>
-          )}
-        </div>
+        <div className="min-w-0">{map}</div>
       </div>
     </StudentPageShell>
   );

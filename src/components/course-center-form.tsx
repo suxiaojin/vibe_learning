@@ -97,7 +97,11 @@ const text = {
 };
 
 export function CourseCenterForm({
+  guestMode = false,
+  returnTo,
   initialOptions,
+  initialTrialMajorId,
+  initialTrialSubjectId,
   currentProfile,
   overview,
   englishPapers,
@@ -105,7 +109,11 @@ export function CourseCenterForm({
   planConfirmed: initialPlanConfirmed,
   initialDrawerOpen
 }: {
+  guestMode?: boolean;
+  returnTo?: string | null;
   initialOptions: FoundationOptions;
+  initialTrialMajorId?: string;
+  initialTrialSubjectId?: string;
   currentProfile: CurrentProfile;
   overview: CourseCenterOverview;
   englishPapers: Array<{ id: string; title: string }> | null;
@@ -114,15 +122,19 @@ export function CourseCenterForm({
   initialDrawerOpen: boolean;
 }) {
   const router = useRouter();
-  const initialRegionId = currentProfile?.regionId || initialOptions.selectedRegionId || initialOptions.regions[0]?.id || "";
+  const initialRegionId = (initialTrialMajorId ? initialOptions.selectedRegionId : currentProfile?.regionId)
+    || initialOptions.selectedRegionId || initialOptions.regions[0]?.id || "";
   const optionsWithSavedProfile = initialPlanConfirmed ? includeSavedProfile(initialOptions, currentProfile) : initialOptions;
   const initialRegion = optionsWithSavedProfile.regions.find((region) => region.id === initialRegionId) || optionsWithSavedProfile.regions[0] || null;
   const [options, setOptions] = useState(optionsWithSavedProfile);
   const [selectedProvince, setSelectedProvince] = useState(initialRegion?.province || "");
   const [selectedStudySystem, setSelectedStudySystem] = useState(initialRegion?.studySystem || "");
   const [selectedRegionId, setSelectedRegionId] = useState(initialRegion?.id || "");
-  const [publicSubjectId, setPublicSubjectId] = useState(currentProfile?.publicSubjectId || initialOptions.publicSubjects[0]?.id || "");
-  const [majorId, setMajorId] = useState(currentProfile?.majorId || initialOptions.majors[0]?.id || "");
+  const [publicSubjectId, setPublicSubjectId] = useState(
+    initialTrialSubjectId || (initialTrialMajorId && currentProfile?.regionId !== initialRegionId ? "" : currentProfile?.publicSubjectId)
+      || initialOptions.publicSubjects[0]?.id || ""
+  );
+  const [majorId, setMajorId] = useState(initialTrialMajorId || currentProfile?.majorId || initialOptions.majors[0]?.id || "");
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -139,6 +151,7 @@ export function CourseCenterForm({
   const selectedPublicSubject = options.publicSubjects.find((subject) => subject.id === publicSubjectId) || null;
   const selectedMajor = options.majors.find((major) => major.id === majorId) || null;
   const displayProfile = savedProfile || currentProfile;
+  const hasSavedPlan = Boolean(displayProfile?.regionId && displayProfile.publicSubjectId && displayProfile.majorId);
   const savedPlanLabel = formatSavedPlanLabel(displayProfile);
   const planConfirmed = confirmed || initialPlanConfirmed;
   const canSave = Boolean(!planConfirmed && selectedRegionId && publicSubjectId && majorId && !loadingOptions && !saving);
@@ -266,7 +279,7 @@ export function CourseCenterForm({
     setSaving(true);
     setFeedback(null);
     try {
-      const response = await fetch("/api/student/profile", {
+      const response = await fetch(guestMode ? "/api/learning/guest/start" : "/api/student/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ regionId: selectedRegionId, publicSubjectId, majorId })
@@ -289,7 +302,9 @@ export function CourseCenterForm({
       });
       setConfirmed(true);
       setDrawerOpen(false);
-      router.refresh();
+      if (returnTo && new URL(returnTo, window.location.origin).pathname !== "/course-center") router.push(returnTo);
+      else if (returnTo) router.replace("/course-center");
+      else router.refresh();
     } catch (error) {
       setFeedback({ type: "error", message: error instanceof Error ? error.message : text.saveFailed });
     } finally {
@@ -305,7 +320,7 @@ export function CourseCenterForm({
         actions={
           <button className="secondary-button border-teal/30 px-5 text-[15px] text-teal hover:border-teal/60" type="button" onClick={openDrawer}>
             <Settings2 size={19} />
-            {planConfirmed ? "调整学习方案" : "设置学习方案"}
+            {planConfirmed || (guestMode && hasSavedPlan) ? "调整学习方案" : "设置学习方案"}
           </button>
         }
       />
@@ -324,9 +339,9 @@ export function CourseCenterForm({
         <div className="mt-6">
           <EmptyState
             icon={<BookOpenCheck size={28} />}
-            title={planConfirmed ? "课程内容准备中" : "先完成学习方案设置"}
-            description={planConfirmed ? "当前学习方案的课程内容正在准备中，请稍后再来。" : "保存地区、公共课和专业课后，这里会展示你的课程与真实学习进度。"}
-            action={!planConfirmed ? (
+            title={planConfirmed || hasSavedPlan ? "课程内容准备中" : "先完成学习方案设置"}
+            description={planConfirmed || hasSavedPlan ? "当前学习方案的课程内容正在准备中，请稍后再来。" : "保存地区、公共课和专业课后，这里会展示你的课程与学习进度。"}
+            action={!planConfirmed && !hasSavedPlan ? (
               <button className="primary-button px-6 text-[15px]" type="button" onClick={() => setDrawerOpen(true)}>
                 设置学习方案
               </button>
@@ -346,7 +361,7 @@ export function CourseCenterForm({
           >
             <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5">
               <div>
-                <h2 className="text-2xl font-semibold text-ink" id="course-plan-title">{planConfirmed ? "调整学习方案" : "设置学习方案"}</h2>
+                <h2 className="text-2xl font-semibold text-ink" id="course-plan-title">{planConfirmed || (guestMode && hasSavedPlan) ? "调整学习方案" : "设置学习方案"}</h2>
                 <p className="mt-1 text-sm font-medium leading-6 text-slate-500">{planConfirmed ? "可查看其他选项，当前学习方案不会改变。" : "学习方案确定后无法更改，请仔细核对地区、学制和课程。"}</p>
               </div>
               <button

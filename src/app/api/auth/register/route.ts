@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { createSession } from "@/lib/auth";
+import { clearGuestLearningCookie, readGuestSessionId } from "@/lib/guest-learning";
+import { claimGuestLearning } from "@/lib/guest-learning-claim";
 import { prisma } from "@/lib/prisma";
 import {
   emailCodeMaxAttempts,
@@ -172,6 +174,7 @@ export async function POST(request: Request) {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
+  const guestId = await readGuestSessionId();
 
   try {
     const registeredUser = await prisma.$transaction(async (tx) => {
@@ -219,6 +222,7 @@ export async function POST(request: Request) {
         }
       });
 
+      if (guestId) await claimGuestLearning(tx, guestId, created.id, true);
       await grantRegisterDiamondBonus(tx, created.id);
       await createNotificationEvent(tx, {
         type: "user_registered",
@@ -230,10 +234,11 @@ export async function POST(request: Request) {
       });
 
       return created;
-    });
+    }, { timeout: 20_000 });
 
     try {
       await createSession(registeredUser);
+      if (guestId) await clearGuestLearningCookie();
     } catch (sessionError) {
       console.error("Failed to create session after registration", sessionError);
       return NextResponse.json({
@@ -251,7 +256,6 @@ export async function POST(request: Request) {
     }).catch((lastLoginError) => {
       console.error("Failed to update first login time after registration", lastLoginError);
     });
-
     return NextResponse.json({
       ok: true,
       data: {

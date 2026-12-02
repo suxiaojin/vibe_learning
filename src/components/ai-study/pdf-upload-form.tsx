@@ -1,5 +1,7 @@
 "use client";
 
+import { GuestLoginButton } from "@/components/guest-login-reminder";
+
 import { type ChangeEvent, type DragEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,7 +41,16 @@ type SelectedFile = {
 
 type SupportedStudyMaterialType = "pdf";
 
-export function StudyMaterialImporter() {
+const importButtonClass = "inline-flex h-10 items-center gap-2 rounded-[11px] bg-[linear-gradient(112deg,#101319_0%,#101319_45%,#0f4a22_100%)] px-5 text-[14px] font-semibold text-white shadow-[0_10px_22px_rgba(15,74,34,0.18)] transition hover:translate-y-[-1px] hover:shadow-[0_14px_28px_rgba(15,74,34,0.22)]";
+
+export function StudyMaterialImporter({ guest = false }: { guest?: boolean }) {
+  if (guest) return <GuestLoginButton className={importButtonClass} message="登录后可导入学习资料">
+    导入学习资料<ChevronRight size={17} strokeWidth={3} />
+  </GuestLoginButton>;
+  return <SignedInStudyMaterialImporter />;
+}
+
+function SignedInStudyMaterialImporter() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeUploadTokenRef = useRef("");
@@ -274,7 +285,7 @@ export function StudyMaterialImporter() {
   return (
     <>
       <button
-        className="inline-flex h-10 items-center gap-2 rounded-[11px] bg-[linear-gradient(112deg,#101319_0%,#101319_45%,#0f4a22_100%)] px-5 text-[14px] font-semibold text-white shadow-[0_10px_22px_rgba(15,74,34,0.18)] transition hover:translate-y-[-1px] hover:shadow-[0_14px_28px_rgba(15,74,34,0.22)]"
+        className={importButtonClass}
         onClick={openModal}
         type="button"
       >

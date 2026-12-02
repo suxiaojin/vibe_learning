@@ -23,18 +23,22 @@ const tones: ProgressTone[] = [
 export function SpecialPracticeProgress({
   questionIds,
   sectionId,
-  toneIndex
+  toneIndex,
+  guestQuestionCount
 }: {
   questionIds: string[];
   sectionId: string;
   toneIndex: number;
+  guestQuestionCount?: number;
 }) {
-  const [progress, setProgress] = useState(() => readPracticeProgress(sectionId, questionIds));
+  const [progress, setProgress] = useState(() => guestQuestionCount === undefined
+    ? readPracticeProgress(sectionId, questionIds) : { attempted: 0, total: guestQuestionCount });
   const tone = tones[toneIndex % tones.length];
   const percent = progress.total > 0 ? Math.min(100, Math.round((progress.attempted / progress.total) * 100)) : 0;
-  const label = `已答 ${progress.attempted}/${progress.total}`;
+  const label = guestQuestionCount === undefined ? `已答 ${progress.attempted}/${progress.total}` : `共 ${guestQuestionCount} 题`;
 
   useEffect(() => {
+    if (guestQuestionCount !== undefined) return;
     function refresh() {
       setProgress(readPracticeProgress(sectionId, questionIds));
     }
@@ -42,7 +46,7 @@ export function SpecialPracticeProgress({
     refresh();
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, [questionIds, sectionId]);
+  }, [guestQuestionCount, questionIds, sectionId]);
 
   return (
     <div className="flex min-w-0 items-center gap-3">

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { QuizRunner } from "@/components/quiz-runner";
 import { requireUser } from "@/lib/auth";
+import { summarizeChallengeScore } from "@/lib/challenge-score";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
 import { prisma } from "@/lib/prisma";
 import { isQuestionBankAutoGradedForOwner } from "@/lib/question-bank-types";
@@ -116,8 +117,7 @@ export default async function SectionQuizPage({
     const scoredAttempts = attempts.filter((attempt) => attempt.gradingStatus === "auto_graded");
     const scoredTotal = scoredAttempts.length;
     const correctCount = scoredAttempts.filter((attempt) => attempt.isCorrect).length;
-    const score = scoredTotal > 0 ? Math.round((correctCount / scoredTotal) * 100) : null;
-    const passed = scoredTotal === 0 || (score || 0) >= 80;
+    const { score, passed } = summarizeChallengeScore(correctCount, scoredTotal);
     await recordSyllabusSectionProgress(user.id, id, score, passed);
     const completedSession = await prisma.quizSession.update({
       where: { id: session.id },

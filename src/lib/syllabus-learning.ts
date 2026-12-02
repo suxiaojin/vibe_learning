@@ -30,7 +30,7 @@ type CourseRecord = {
   syllabusItems: SyllabusItemRecord[];
 };
 
-type ProgressRecord = {
+export type SyllabusProgressRecord = {
   syllabusItemId: string;
   status: SyllabusPathStatus;
   bestScore: number;
@@ -101,14 +101,14 @@ function studentCourseWhere(profile: { regionId: string; publicSubjectId: string
     regionId: profile.regionId,
     status: "published" as const,
     OR: [
-      {
+      ...(profile.publicSubjectId ? [{
         courseType: "public_subject" as const,
         publicSubjectId: profile.publicSubjectId
-      },
-      {
+      }] : []),
+      ...(profile.majorId ? [{
         courseType: "major" as const,
         majorId: profile.majorId
-      }
+      }] : [])
     ]
   };
 }
@@ -313,7 +313,7 @@ function buildGroups(
   },
   shape: SyllabusShape,
   challengeByChapterId: Map<string, { id: string; questionIds: string[] }>,
-  progressBySectionId: Map<string, ProgressRecord>
+  progressBySectionId: Map<string, SyllabusProgressRecord>
 ) {
   const groups: SyllabusPathGroup[] = [];
   const groupedCourses = new Map<LearningOwnerType, CourseRecord[]>();
@@ -420,7 +420,7 @@ function buildGroups(
   return groups;
 }
 
-async function getPublishedStudentCourses(profile: { regionId: string; publicSubjectId: string; majorId: string }) {
+async function getPublishedStudentCourses(profile: { regionId: string; publicSubjectId: string | null; majorId: string }) {
   const courses = await prisma.learningCourse.findMany({
     where: studentCourseWhere(profile),
     select: {
@@ -498,8 +498,7 @@ async function loadStudentLearningPath(userId: string, requestedCourseType?: str
     ])
   );
   const groups = buildGroups(courses, profile, shape, challengeByChapterId, progressBySectionId);
-  const requested = normalizeOwnerType(requestedCourseType);
-  const selectedGroup = groups.find((group) => group.key === requested) || groups.find((group) => group.key === "major") || groups[0] || null;
+  const selectedGroup = selectSyllabusPathGroup(groups, requestedCourseType);
 
   return {
     path: {
@@ -517,17 +516,42 @@ export async function getStudentLearningPath(userId: string, requestedCourseType
   return (await loadStudentLearningPath(userId, requestedCourseType)).path;
 }
 
+export function selectSyllabusPathGroup(groups: SyllabusPathGroup[], requestedCourseType?: string | null) {
+  const requested = normalizeOwnerType(requestedCourseType);
+  return groups.find((group) => group.key === requested) || groups.find((group) => group.key === "major") || groups[0] || null;
+}
+
+export async function getGuestLearningGroups(
+  profile: { regionId: string; majorId: string; major: { name: string }; publicSubjectId: string | null; publicSubject: { name: string } | null },
+  progress: Map<string, SyllabusProgressRecord>,
+  knowledgeMap = false
+) {
+  const courses = await getPublishedStudentCourses(profile);
+  const shape = buildSyllabusShape(courses);
+  const challenges = await getPublishedChallengesByChapter(shape);
+  const groups = buildGroups(courses, profile, shape, challenges, progress);
+  if (!knowledgeMap) return groups;
+  return buildKnowledgeMapGroups(courses, shape, await getQuestionCountsByDisplaySection(shape), groups);
+}
+
 export async function getStudentCourseSyllabusOutline(userId: string, courseId: string): Promise<SyllabusCourseOutline | null> {
   const profile = await getStudentFoundationProfile(userId);
   if (!profile?.regionId || !profile.publicSubjectId || !profile.majorId) {
     return null;
   }
 
-  const courses = await getPublishedStudentCourses({
+  return getCourseSyllabusOutline({
     regionId: profile.regionId,
     publicSubjectId: profile.publicSubjectId,
     majorId: profile.majorId
-  });
+  }, courseId);
+}
+
+export async function getCourseSyllabusOutline(
+  profile: { regionId: string; publicSubjectId: string | null; majorId: string },
+  courseId: string
+): Promise<SyllabusCourseOutline | null> {
+  const courses = await getPublishedStudentCourses(profile);
   const course = courses.find((item) => item.id === courseId && item.courseType === "major");
   if (!course) {
     return null;
@@ -656,8 +680,7 @@ export async function getStudentKnowledgeMap(userId: string, requestedCourseType
 
   const questionIdsBySectionId = await getQuestionCountsByDisplaySection(loaded.shape);
   const groups = buildKnowledgeMapGroups(loaded.courses, loaded.shape, questionIdsBySectionId, learningPath.groups);
-  const requested = normalizeOwnerType(requestedCourseType);
-  const selectedGroup = groups.find((group) => group.key === requested) || groups.find((group) => group.key === "major") || groups[0] || null;
+  const selectedGroup = selectSyllabusPathGroup(groups, requestedCourseType);
 
   return {
     ...learningPath,
@@ -668,14 +691,17 @@ export async function getStudentKnowledgeMap(userId: string, requestedCourseType
 
 export async function getSyllabusSectionForStudent(userId: string, sectionId: string) {
   const path = await getStudentLearningPath(userId);
+  const access = findSyllabusPathSection(path.groups, sectionId);
+  return access && { path, ...access };
+}
 
-  for (const group of path.groups) {
+export function findSyllabusPathSection(groups: SyllabusPathGroup[], sectionId: string) {
+  for (const group of groups) {
     for (const course of group.courses) {
       for (const chapter of course.chapters) {
         const section = chapter.sections.find((item) => item.id === sectionId);
         if (section) {
           return {
-            path,
             group,
             course,
             chapter,
@@ -709,14 +735,24 @@ export async function getSyllabusSectionQuestionsForStudent(
       })
     : null;
   const challengeVersionId = session?.chapterChallengeVersionId || access.section.challengeVersionId;
+  return getSyllabusChallengeQuestions(access, challengeVersionId, includeAnswers);
+}
+
+export async function getSyllabusChallengeQuestions(
+  access: NonNullable<ReturnType<typeof findSyllabusPathSection>>,
+  challengeVersionId: string | undefined,
+  includeAnswers: boolean,
+  publishedOnly = false
+) {
   if (!challengeVersionId) {
     return null;
   }
   const challengeVersion = await prisma.chapterChallengeVersion.findFirst({
     where: {
       id: challengeVersionId,
-      chapterId: sectionId,
-      purpose: "challenge"
+      chapterId: access.section.id,
+      purpose: "challenge",
+      status: publishedOnly ? "published" : undefined
     },
     select: {
       id: true,

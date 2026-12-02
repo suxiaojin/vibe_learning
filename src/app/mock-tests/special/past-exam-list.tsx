@@ -1,11 +1,28 @@
 "use client";
 
 import { Gem } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { usePastExamPurchase } from "./use-past-exam-purchase";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 
 export type PastExamSummary = { id: string; title: string; diamondPrice: number; purchased: boolean; questionIds: string[] };
+type GuestPastExamSummary = Pick<PastExamSummary, "id" | "title" | "diamondPrice"> & { questionCount: number };
+const actionClass = "inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 disabled:opacity-60";
+const titleClass = "min-w-0 truncate pr-4 text-left font-semibold text-ink hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25";
+const columns = "grid grid-cols-[minmax(300px,1fr)_150px_260px_124px] items-center px-5";
+
+export function GuestPastExamList({ papers }: { papers: GuestPastExamSummary[] }) {
+  return <PastExamTable empty={!papers.length}>
+    {papers.map((paper, index) => <PastExamRowFrame
+      action={<GuestLoginButton className={actionClass} message="登录后可开始答题">开始答题</GuestLoginButton>}
+      index={index} key={paper.id}
+      price={<><Gem aria-hidden="true" className="text-sky-500" size={16} />{paper.diamondPrice}</>}
+      questionCount={paper.questionCount}
+      title={<GuestLoginButton className={`${titleClass} w-full`} message="登录后可开始答题" wide>{paper.title}</GuestLoginButton>}
+    />)}
+  </PastExamTable>;
+}
 export const pastExamStorageKey = (userId: string, paperId: string, preview = false) =>
   `${preview ? "vibe-english-past-exam-draft" : "vibe-past-exam"}:${userId}:${paperId}`;
 const tones = [
@@ -33,30 +50,51 @@ export function PastExamList({ courseKey, papers, userId, henanEnglish = false }
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, [papers, userId, henanEnglish]);
-  if (!papers.length) return <div className="rounded-2xl bg-white p-10 text-center text-slate-500">当前课程暂无已发布的历年真题。</div>;
-  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-    <div className="grid min-h-[64px] grid-cols-[minmax(300px,1fr)_150px_260px_124px] items-center bg-slate-50/90 px-5 text-sm font-semibold text-slate-500"><div>题库名称</div><div className="text-center">钻石数</div><div className="text-center">进度</div><div className="text-right">操作</div></div>
+  return <PastExamTable empty={!papers.length}>
     {papers.map((paper, index) => {
       return <PastExamRow key={`${paper.id}:${paper.diamondPrice}:${paper.purchased}`} paper={paper} courseKey={courseKey} index={index} progress={progress[paper.id]} henanEnglish={henanEnglish} />;
     })}
-  </section>;
+  </PastExamTable>;
 }
 
 function PastExamRow({ paper, courseKey, index, progress, henanEnglish }: { paper: PastExamSummary; courseKey: string; index: number; progress?: { count: number; submitted: boolean }; henanEnglish: boolean }) {
-      const purchase = usePastExamPurchase(paper, courseKey, henanEnglish);
-      const actionLabel = progress?.submitted ? "查看结果" : progress?.count ? "继续答题" : "开始答题";
-      const actionClass = "inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 disabled:opacity-60";
-      const count = progress?.count || 0;
-      const percent = paper.questionIds.length ? Math.min(100, Math.round(count / paper.questionIds.length * 100)) : 0;
-      const tone = tones[index % tones.length];
-      return <><div className="grid min-h-[68px] grid-cols-[minmax(300px,1fr)_150px_260px_124px] items-center border-t border-slate-100 px-5 text-[15px] text-slate-600 transition hover:bg-teal/5">
-        <button type="button" disabled={purchase.pending} onClick={purchase.open} className="min-w-0 truncate pr-4 text-left font-semibold text-ink hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25">{paper.title}</button>
-        <div className="flex items-center justify-center gap-1.5 font-semibold">{purchase.offer.purchased ? <span className="text-teal">已购买</span> : <><Gem aria-hidden="true" className="text-sky-500" size={16} />{purchase.offer.diamondPrice}</>}</div>
-        <div className="flex min-w-0 items-center gap-3"><div className={`h-3 min-w-32 flex-1 overflow-hidden rounded-full ${tone.track}`}><div className={`h-full rounded-full transition-all ${tone.fill}`} style={{ width: `${percent}%` }} /></div><span className="w-20 shrink-0 text-right text-xs font-semibold text-slate-500">已答 {count}/{paper.questionIds.length}</span></div>
-        <div className="text-right">
-          <button type="button" disabled={purchase.pending} onClick={purchase.open} className={actionClass}>
-            {purchase.pending ? "处理中" : actionLabel}
-          </button>
-        </div>
-      </div><ProjectPurchaseFeedback {...purchase.dialogProps} /></>;
+  const purchase = usePastExamPurchase(paper, courseKey, henanEnglish);
+  const actionLabel = progress?.submitted ? "查看结果" : progress?.count ? "继续答题" : "开始答题";
+  return <>
+    <PastExamRowFrame
+      action={<button type="button" disabled={purchase.pending} onClick={purchase.open} className={actionClass}>{purchase.pending ? "处理中" : actionLabel}</button>}
+      index={index} count={progress?.count || 0} questionCount={paper.questionIds.length}
+      price={purchase.offer.purchased ? <span className="text-teal">已购买</span> : <><Gem aria-hidden="true" className="text-sky-500" size={16} />{purchase.offer.diamondPrice}</>}
+      title={<button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}>{paper.title}</button>}
+    />
+    <ProjectPurchaseFeedback {...purchase.dialogProps} />
+  </>;
+}
+
+function PastExamTable({ children, empty }: { children: ReactNode; empty: boolean }) {
+  if (empty) return <div className="rounded-2xl bg-white p-10 text-center text-slate-500">当前课程暂无已发布的历年真题。</div>;
+  return <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+    <div className="min-w-[875px]">
+      <div className={`${columns} min-h-16 bg-slate-50/90 text-sm font-semibold text-slate-500`}>
+        <div>题库名称</div><div className="text-center">钻石数</div><div className="text-center">进度</div><div className="text-right">操作</div>
+      </div>
+      {children}
+    </div>
+  </section>;
+}
+
+function PastExamRowFrame({ action, count, index, price, questionCount, title }: {
+  action: ReactNode; count?: number; index: number; price: ReactNode; questionCount: number; title: ReactNode;
+}) {
+  const percent = count && questionCount ? Math.min(100, Math.round(count / questionCount * 100)) : 0;
+  const tone = tones[index % tones.length];
+  return <div className={`${columns} min-h-[68px] border-t border-slate-100 text-[15px] text-slate-600 transition hover:bg-teal/5`}>
+    {title}
+    <div className="flex items-center justify-center gap-1.5 font-semibold">{price}</div>
+    <div className="flex min-w-0 items-center gap-3">
+      <div className={`h-3 min-w-32 flex-1 overflow-hidden rounded-full ${tone.track}`}><div className={`h-full rounded-full transition-all ${tone.fill}`} style={{ width: `${percent}%` }} /></div>
+      <span className="w-20 shrink-0 text-right text-xs font-semibold text-slate-500">{count === undefined ? `共 ${questionCount} 题` : `已答 ${count}/${questionCount}`}</span>
+    </div>
+    <div className="text-right">{action}</div>
+  </div>;
 }

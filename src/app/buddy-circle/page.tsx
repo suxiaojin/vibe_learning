@@ -6,6 +6,8 @@ import { BuddyErrorNotice } from "@/components/buddy-error-notice";
 import { BuddyFeedLoadMore } from "@/components/buddy-feed-load-more";
 import { BuddyPostComposer } from "@/components/buddy-post-composer";
 import { BuddyFeedFilters } from "@/components/buddy-feed-filters";
+import { GuestBuddyFeed } from "@/components/guest-buddy-feed";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { DiscoveryFeedReadMarker } from "@/components/discovery-feed-read-marker";
 import { FollowingFeedReadMarker } from "@/components/following-feed-read-marker";
 import { SocialAvatar } from "@/components/social-post-card";
@@ -14,13 +16,14 @@ import { SurfaceCard } from "@/components/student-ui";
 import {
   getFollowingFeedUnreadCount,
   listBuddyFeed,
+  listGuestBuddyFeed,
   markDiscoveryFeedRead,
   markFollowingFeedRead,
   type BuddyFeedScope,
   type BuddyFeedSort
 } from "@/lib/buddy-posts";
 import { formatBuddyError } from "@/lib/buddies";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { followUser, listRecommendedFollows, type SocialRecommendation } from "@/lib/social";
 import { cn } from "@/lib/utils";
@@ -57,7 +60,19 @@ export default async function BuddyCirclePage({
 }: {
   searchParams?: Promise<CircleSearchParams>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
+  if (!user) {
+    return <StudentPageShell active="buddy-circle" maxWidthClassName="max-w-[1520px]">
+      <BuddyCircleLayout
+        header={<FeedHeader followingUnreadCount={0} guest scope="discover" sort="latest" />}
+        composer={<BuddyPostComposer guest />}
+        filters={<BuddyFeedFilters guest majors={[]} regions={[]} scope="discover" sort="latest" />}
+        recommendations={<RecommendedFollowPanel guest returnTo="/buddy-circle" users={[]} />}
+      >
+        <GuestBuddyFeed initial={await listGuestBuddyFeed()} />
+      </BuddyCircleLayout>
+    </StudentPageShell>;
+  }
   if (user.role !== "student") {
     redirect("/sxjvbcontrol");
   }
@@ -106,15 +121,13 @@ export default async function BuddyCirclePage({
         <FollowingFeedReadMarker action={markFollowingFeedAsRead} readThroughAt={followingReadThroughAt.toISOString()} />
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(680px,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          <FeedHeader followingUnreadCount={followingUnreadCount} params={params} scope={scope} sort={sort} />
-
-          {params?.error ? <BuddyErrorNotice code={params.error} message={errorText[params.error] || errorText.UNKNOWN} /> : null}
-
-          <PostComposer />
-
-          <section className="space-y-4">
+      <BuddyCircleLayout
+        header={<FeedHeader followingUnreadCount={followingUnreadCount} params={params} scope={scope} sort={sort} />}
+        notice={params?.error ? <BuddyErrorNotice code={params.error} message={errorText[params.error] || errorText.UNKNOWN} /> : null}
+        composer={<BuddyPostComposer />}
+        filters={<BuddyFeedFilters key={`${params?.province || ""}:${params?.studySystem || ""}:${params?.majorId || ""}:${scope}:${sort}`} majors={majors} params={params} regions={regions.map(({ id, province, studySystem }) => ({ id, province, studySystem }))} scope={scope} sort={sort} />}
+        recommendations={<RecommendedFollowPanel returnTo={returnTo} users={recommendedFollows.items} />}
+      >
             <BuddyFeedLoadMore
               initialItems={feed.items}
               initialNextCursor={feed.nextCursor}
@@ -124,25 +137,37 @@ export default async function BuddyCirclePage({
               sort={sort}
               studySystem={params?.studySystem || undefined}
             />
-          </section>
-        </div>
-
-        <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-          <BuddyFeedFilters key={`${params?.province || ""}:${params?.studySystem || ""}:${params?.majorId || ""}:${scope}:${sort}`} majors={majors} params={params} regions={regions.map(({ id, province, studySystem }) => ({ id, province, studySystem }))} scope={scope} sort={sort} />
-          <RecommendedFollowPanel returnTo={returnTo} users={recommendedFollows.items} />
-        </aside>
-      </div>
+      </BuddyCircleLayout>
     </StudentPageShell>
   );
 }
 
+function BuddyCircleLayout({ header, notice, composer, filters, recommendations, children }: {
+  header: ReactNode; notice?: ReactNode; composer: ReactNode; filters: ReactNode; recommendations: ReactNode; children: ReactNode;
+}) {
+  return <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="min-w-0 space-y-4">
+      {header}
+      {notice}
+      {composer}
+      <section className="space-y-4">{children}</section>
+    </div>
+    <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+      {filters}
+      {recommendations}
+    </aside>
+  </div>;
+}
+
 function FeedHeader({
   followingUnreadCount,
+  guest = false,
   params,
   scope,
   sort
 }: {
   followingUnreadCount: number;
+  guest?: boolean;
   params?: CircleSearchParams;
   scope: BuddyFeedScope;
   sort: BuddyFeedSort;
@@ -150,8 +175,8 @@ function FeedHeader({
   return (
     <section className="surface-card sticky top-0 z-30 overflow-visible bg-surface/95 p-0 backdrop-blur">
       <div className="grid min-h-[64px] grid-cols-2">
-        <FeedTab active={scope === "discover"} label="发现" params={params} sort={sort} tab="discover" unreadCount={0} />
-        <FeedTab active={scope === "following"} label="关注" params={params} sort={sort} tab="following" unreadCount={followingUnreadCount} />
+        <FeedTab active={scope === "discover"} guest={guest} label="发现" params={params} sort={sort} tab="discover" unreadCount={0} />
+        <FeedTab active={scope === "following"} guest={guest} label="关注" params={params} sort={sort} tab="following" unreadCount={followingUnreadCount} />
       </div>
     </section>
   );
@@ -159,6 +184,7 @@ function FeedHeader({
 
 function FeedTab({
   active,
+  guest,
   label,
   params,
   sort,
@@ -166,6 +192,7 @@ function FeedTab({
   unreadCount
 }: {
   active: boolean;
+  guest: boolean;
   label: string;
   params?: CircleSearchParams;
   sort: BuddyFeedSort;
@@ -176,6 +203,8 @@ function FeedTab({
     { key: "hot", label: "热门" },
     { key: "latest", label: "最新" }
   ];
+  const tabClass = "inline-flex min-h-12 items-center justify-center gap-1 px-8 outline-none focus-visible:ring-2 focus-visible:ring-teal/30";
+  const optionClass = "flex w-full items-center justify-between px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
     <div
@@ -184,9 +213,11 @@ function FeedTab({
         active ? "border-teal text-ink" : "border-transparent text-slate-500 hover:bg-slate-50/80 hover:text-ink"
       )}
     >
-      <a
+      {guest && tab === "following" ? <GuestLoginButton className={tabClass} message="登录后可查看关注动态">
+        {label}<ChevronDown size={16} aria-hidden="true" />
+      </GuestLoginButton> : <a
         aria-current={active ? "page" : undefined}
-        className="inline-flex min-h-12 items-center justify-center gap-1 px-8 outline-none focus-visible:ring-2 focus-visible:ring-teal/30"
+        className={tabClass}
         href={`/buddy-circle?tab=${tab}`}
       >
         <span className={cn("relative inline-flex items-center", unreadCount > 0 && "mr-4")}>
@@ -201,12 +232,14 @@ function FeedTab({
           ) : null}
         </span>
         <ChevronDown className="transition group-hover:rotate-180 group-focus-within:rotate-180" size={16} />
-      </a>
-      <div className="invisible absolute top-full z-40 w-36 overflow-hidden rounded-2xl border border-border-soft bg-white py-2 opacity-0 shadow-popover transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-        {options.map((option) => (
+      </a>}
+      <div className="invisible absolute top-full z-40 w-36 rounded-2xl border border-border-soft bg-white py-2 opacity-0 shadow-popover transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        {options.map((option) => guest && (tab === "following" || option.key === "hot") ? (
+          <GuestLoginButton className={optionClass} key={option.key} message={tab === "following" ? "登录后可查看关注动态" : "登录后可查看热门动态"} wide>{option.label}</GuestLoginButton>
+        ) : (
           <a
             key={option.key}
-            className="flex items-center justify-between px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className={optionClass}
             href={buildCircleHref(params, { sort: option.key, tab })}
           >
             {option.label}
@@ -218,16 +251,12 @@ function FeedTab({
   );
 }
 
-function PostComposer() {
-  return <BuddyPostComposer />;
-}
-
-function RecommendedFollowPanel({ returnTo, users }: { returnTo: string; users: SocialRecommendation[] }) {
+function RecommendedFollowPanel({ guest = false, returnTo, users }: { guest?: boolean; returnTo: string; users: SocialRecommendation[] }) {
   return (
     <SurfaceCard className="border-border-soft/70 bg-surface/80 p-4 shadow-none">
       <h2 className="text-sm font-semibold text-ink">推荐关注</h2>
       <div className="mt-3 space-y-3">
-        {users.length === 0 ? (
+        {guest ? <GuestLoginButton className="secondary-button min-h-9 rounded-full px-4 text-sm" message="登录后可查看推荐关注">查看推荐</GuestLoginButton> : users.length === 0 ? (
           <p className="rounded-xl bg-surface-muted px-4 py-6 text-center text-sm font-medium text-slate-500">暂时没有同条件推荐。</p>
         ) : (
           users.map((user) => (
@@ -322,3 +351,4 @@ function redirectWithError(formData: FormData, error: unknown): never {
   returnTo.searchParams.set("error", buddyError?.code || "UNKNOWN");
   redirect(`${returnTo.pathname}${returnTo.search}`);
 }
+import type { ReactNode } from "react";

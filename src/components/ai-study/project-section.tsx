@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { AiStudyProjectCard } from "@/components/ai-study/project-card";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import {
   OfficialStudyMaterialCard,
   type OfficialStudyMaterialCardItem
@@ -32,13 +33,23 @@ export type AiStudyProjectSectionItem = {
   title: string;
 };
 
-export type StudyBuddySectionItem = AiStudyProjectSectionItem | OfficialStudyMaterialCardItem;
+type GuestAiStudyProject = {
+  kind: "guest-ai-project";
+  id: string;
+  title: string;
+  description: string;
+  diamondPrice: number;
+  purchased?: false;
+};
+
+export type StudyBuddySectionItem = AiStudyProjectSectionItem | OfficialStudyMaterialCardItem | GuestAiStudyProject;
 
 type AiStudyProjectSectionProps = {
   title: string;
   projects: StudyBuddySectionItem[];
   emptyText: string;
   enableTagFilter?: boolean;
+  guest?: boolean;
   loadMoreStep?: number;
 };
 
@@ -46,7 +57,7 @@ type ProjectFilter = { kind: "all" } | { kind: "purchased" } | { kind: "tag"; ke
 
 const initialProjectCount = 10;
 
-export function AiStudyProjectSection({ title, projects, emptyText, enableTagFilter = false, loadMoreStep }: AiStudyProjectSectionProps) {
+export function AiStudyProjectSection({ title, projects, emptyText, enableTagFilter = false, guest = false, loadMoreStep }: AiStudyProjectSectionProps) {
   const [activeFilter, setActiveFilter] = useState<ProjectFilter>({ kind: "all" });
   const [visibleCount, setVisibleCount] = useState(initialProjectCount);
   const tagFilters = enableTagFilter ? buildTagFilters(projects) : [];
@@ -73,14 +84,14 @@ export function AiStudyProjectSection({ title, projects, emptyText, enableTagFil
           >
             全部
           </button>
-          <button
+          {guest ? <GuestLoginButton className="shrink-0 pb-3 text-[14px] font-normal text-[#98a2b3] transition hover:text-[#475467]" message="登录后可查看已购买项目">已购买</GuestLoginButton> : <button
             aria-pressed={activeFilter.kind === "purchased"}
             className={`relative shrink-0 pb-3 text-[14px] transition ${activeFilter.kind === "purchased" ? "font-semibold text-[#202939] after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-4 after:-translate-x-1/2 after:bg-[#202939]" : "font-normal text-[#98a2b3] hover:text-[#475467]"}`}
             onClick={() => selectFilter({ kind: "purchased" })}
             type="button"
           >
             已购买（{purchasedCount}）
-          </button>
+          </button>}
           {tagFilters.map((tag) => (
             <button
               aria-pressed={activeFilter.kind === "tag" && activeFilter.key === tag.key}
@@ -96,8 +107,11 @@ export function AiStudyProjectSection({ title, projects, emptyText, enableTagFil
       ) : null}
       <div className="mt-5 grid grid-cols-1 justify-items-start gap-5 sm:grid-cols-[repeat(auto-fill,minmax(260px,284px))]">
         {filteredProjects.length > 0 ? (
-          visibleProjects.map((project) => project.kind === "official-material" ? (
-            <OfficialStudyMaterialCard key={`material-${project.id}`} material={project} />
+          visibleProjects.map((project) => project.kind === "guest-ai-project" ? (
+            <AiStudyProjectCard contentOverview={project.description} diamondPrice={project.diamondPrice} guest
+              id={project.id} key={`project-${project.id}`} status="ready" title={project.title} />
+          ) : project.kind === "official-material" ? (
+            <OfficialStudyMaterialCard guest={guest} key={`material-${project.id}`} material={project} />
           ) : (
             <AiStudyProjectCard
               key={`project-${project.id}`}

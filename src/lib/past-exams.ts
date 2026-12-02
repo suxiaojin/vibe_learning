@@ -3,6 +3,20 @@ import { prisma } from "@/lib/prisma";
 import type { LearningOwnerType } from "@/lib/syllabus-learning";
 import { pastExamScope } from "@/lib/past-exam-purchase";
 
+export async function listPastExamSummaries(where: Prisma.ExamPaperWhereInput) {
+  const papers = await prisma.examPaper.findMany({
+    where,
+    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      title: true,
+      diamondPrice: true,
+      _count: { select: { questions: { where: { question: { status: "published" } } } } }
+    }
+  });
+  return papers.map(({ _count, ...paper }) => ({ ...paper, questionCount: _count.questions }));
+}
+
 // The student's region and chosen course are authoritative for both listing and access.
 export async function getPastExams(userId: string, courseKey: LearningOwnerType, paperId?: string) {
   const profile = await getStudentFoundationProfile(userId);
@@ -32,3 +46,4 @@ export async function getPastExams(userId: string, courseKey: LearningOwnerType,
   });
   return { ownerName, papers: papers.filter((paper) => paper.questions.length > 0) };
 }
+import type { Prisma } from "@prisma/client";

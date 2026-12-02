@@ -4,11 +4,13 @@ import { AiStudyProjectSection, type AiStudyProjectSectionItem } from "@/compone
 import type { OfficialStudyMaterialCardItem } from "@/components/ai-study/official-study-material-card";
 import { StudyBuddyHeroTitle } from "@/components/ai-study/study-buddy-hero-title";
 import { StudentSidebar } from "@/components/student-sidebar";
-import { requireUser } from "@/lib/auth";
-import { listAiStudyProjects, listPublicAiStudyProjects } from "@/lib/ai-study";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestFoundationProfile } from "@/lib/guest-learning";
+import { listAiStudyProjects, listGuestPublicAiStudyProjects, listPublicAiStudyProjects } from "@/lib/ai-study";
 import { listPublicOfficialStudyMaterials } from "@/lib/official-study-materials";
 import { getSystemSettings } from "@/lib/system-settings";
 import { prisma } from "@/lib/prisma";
+import { publicOfficialMaterialScope } from "@/lib/study-project-access";
 import { groupCompletedOwnedAiStudyProjects, groupPublicAiStudyProjects, originalAiStudyProjectTitle } from "@/lib/ai-study-public-catalog";
 
 const errorMessages: Record<string, string> = {
@@ -20,25 +22,32 @@ const errorMessages: Record<string, string> = {
 type PersonalProject = Awaited<ReturnType<typeof listAiStudyProjects>>[number];
 type PublicProject = Awaited<ReturnType<typeof listPublicAiStudyProjects>>[number];
 type StudyProject = PersonalProject | PublicProject;
-type OfficialMaterial = Awaited<ReturnType<typeof listPublicOfficialStudyMaterials>>[number];
+type OfficialMaterial = Pick<Awaited<ReturnType<typeof listPublicOfficialStudyMaterials>>[number],
+  "id" | "title" | "description" | "tag" | "diamondPrice" | "fileType" | "fileSizeBytes">;
 
 export default async function StudyBuddyPage({
   searchParams
 }: {
   searchParams?: Promise<{ error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
+  const guest = user ? null : await getGuestFoundationProfile();
   const params = await searchParams;
-  const [settings, projects, publicProjects, officialMaterials] = await Promise.all([
+  const [settings, projects, publicProjects, guestProjects, officialMaterials] = await Promise.all([
     getSystemSettings([
       "studyBuddyHeroImageUrl",
       "studyBuddyHeroTitle",
       "studyBuddyHeroEffect",
       "studyBuddyHeroTypeSpeedMs"
     ]),
-    listAiStudyProjects(user.id),
-    listPublicAiStudyProjects(),
-    listPublicOfficialStudyMaterials({ userId: user.id })
+    user ? listAiStudyProjects(user.id) : [],
+    user ? listPublicAiStudyProjects() : [],
+    user ? [] : listGuestPublicAiStudyProjects(),
+    user ? listPublicOfficialStudyMaterials({ userId: user.id }) : prisma.officialStudyMaterial.findMany({
+      where: publicOfficialMaterialScope(guest?.profile || null),
+      orderBy: [{ sortOrder: "desc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
+      select: { id: true, title: true, description: true, tag: true, diamondPrice: true, fileType: true, fileSizeBytes: true }
+    })
   ]);
   const error = params?.error ? errorMessages[params.error] || "操作失败，请稍后重试。" : "";
 
@@ -63,7 +72,7 @@ export default async function StudyBuddyPage({
                 text={settings.studyBuddyHeroTitle}
               />
               <div className="mt-4">
-                <StudyMaterialImporter />
+                <StudyMaterialImporter guest={!user} />
               </div>
             </div>
           </header>
@@ -75,8 +84,18 @@ export default async function StudyBuddyPage({
             </div>
           ) : null}
 
-          <ProjectSection emptyText="还没有上传资料，点击上方按钮导入第一份学习资料。" projects={projects} title="我的项目" />
-          <PublicProjectSection aiProjects={publicProjects} materials={officialMaterials} userId={user.id} />
+          <ProjectSection emptyText={user ? "还没有上传资料，点击上方按钮导入第一份学习资料。" : "登录后查看你导入的学习资料。"} projects={projects} title="我的项目" />
+          {user ? <PublicProjectSection aiProjects={publicProjects} materials={officialMaterials} userId={user.id} /> :
+            <AiStudyProjectSection emptyText="暂无公开项目。" enableTagFilter guest loadMoreStep={10} title="公开项目" projects={[
+              ...buildOfficialItems(officialMaterials),
+              ...groupPublicAiStudyProjects(guestProjects).map(({ project, unified }) => ({
+                kind: "guest-ai-project" as const,
+                id: project.id,
+                title: unified ? originalAiStudyProjectTitle(project.title) : project.title,
+                description: project.description || "",
+                diamondPrice: project.canonicalProject?.diamondPrice ?? project.diamondPrice
+              }))
+            ]} />}
         </div>
       </section>
     </main>
@@ -143,17 +162,7 @@ async function PublicProjectSection({
   });
   const purchasedAiIds = new Set(purchases.filter((purchase) => purchase.kind === "ai").map((purchase) => purchase.resourceId));
   const purchasedMaterialIds = new Set(purchases.filter((purchase) => purchase.kind === "official").map((purchase) => purchase.resourceId));
-  const officialItems = materials.map((material) => ({
-    kind: "official-material",
-    id: material.id,
-    title: material.title,
-    description: material.description || "",
-    tag: material.tag || "",
-    diamondPrice: material.diamondPrice,
-    purchased: purchasedMaterialIds.has(material.id),
-    fileType: material.fileType,
-    fileSizeBytes: material.fileSizeBytes
-  } satisfies OfficialStudyMaterialCardItem));
+  const officialItems = buildOfficialItems(materials, purchasedMaterialIds);
   const aiItems = groupPublicAiStudyProjects(aiProjects).map(({ project, partCount, unified }) => {
     const item = buildProjectSectionItems([project], "public", purchasedAiIds, userId)[0];
     return unified ? {
@@ -172,6 +181,20 @@ async function PublicProjectSection({
       title="公开项目"
     />
   );
+}
+
+function buildOfficialItems(materials: OfficialMaterial[], purchasedIds: ReadonlySet<string> = new Set()) {
+  return materials.map((material) => ({
+    kind: "official-material",
+    id: material.id,
+    title: material.title,
+    description: material.description || "",
+    tag: material.tag || "",
+    diamondPrice: material.diamondPrice,
+    purchased: purchasedIds.has(material.id),
+    fileType: material.fileType,
+    fileSizeBytes: material.fileSizeBytes
+  } satisfies OfficialStudyMaterialCardItem));
 }
 
 function buildProjectSectionItems(projects: StudyProject[], variant: "personal" | "public", purchasedIds: ReadonlySet<string> = new Set(), viewerUserId?: string) {

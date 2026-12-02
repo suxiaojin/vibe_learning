@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ArrowLeft, BookOpenText, ChevronDown, Lock, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import { StudentPageShell } from "@/components/student-page-shell";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestLearningPath } from "@/lib/guest-learning";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
-import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
+import { getStudentLearningPath, selectSyllabusPathGroup, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { getSystemSettings } from "@/lib/system-settings";
 
 export const dynamic = "force-dynamic";
@@ -47,13 +48,13 @@ export default async function StagesPage({
 }: {
   searchParams?: Promise<{ course?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
   const params = await searchParams;
-  const [pathState, settings] = await Promise.all([
-    getStudentLearningPath(user.id, params?.course),
+  const [group, settings] = await Promise.all([
+    user ? getStudentLearningPath(user.id, params?.course).then((path) => path.selectedGroup)
+      : getGuestLearningPath().then((path) => selectSyllabusPathGroup(path?.groups || [], params?.course)),
     getSystemSettings(["learningPathTheme"])
   ]);
-  const group = pathState.selectedGroup;
   const currentChapterId = getCurrentChapterId(group);
 
   return (

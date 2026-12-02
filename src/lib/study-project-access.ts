@@ -73,6 +73,10 @@ export async function publicOfficialMaterialWhere(
     where: { userId },
     select: { majorId: true, publicSubjectId: true }
   });
+  return publicOfficialMaterialScope(profile);
+}
+
+export function publicOfficialMaterialScope(profile: { majorId: string | null; publicSubjectId: string | null } | null): Prisma.OfficialStudyMaterialWhereInput {
   return {
     visibility: "public",
     fileStatus: "ready",

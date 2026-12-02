@@ -95,9 +95,8 @@ async function grantDiamonds(
     occurredOn: Date;
     dedupeKey: string;
     note: string;
-    ruleKey: DiamondRuleKey;
-    ruleVersion: number;
-    metadata?: Prisma.InputJsonObject;
+    metadata: Prisma.InputJsonObject;
+    createdAt?: Date;
   }
 ): Promise<DiamondRewardGrant | null> {
   const existing = await tx.diamondTransaction.findUnique({
@@ -129,12 +128,8 @@ async function grantDiamonds(
       occurredOn: input.occurredOn,
       dedupeKey: input.dedupeKey,
       note: input.note,
-      metadata: {
-        ...input.metadata,
-        diamondRuleKey: input.ruleKey,
-        diamondRuleVersion: input.ruleVersion,
-        configuredAmount: input.amount
-      }
+      metadata: input.metadata,
+      createdAt: input.createdAt
     }
   });
 
@@ -265,16 +260,52 @@ export async function grantRegisterDiamondBonus(tx: RewardTransactionClient, use
     type: "register_bonus",
     amount: rule.amount,
     occurredOn: getBeijingDate(),
+    createdAt: new Date(),
     dedupeKey: `${userId}:register_bonus`,
     note: `注册赠送 ${rule.amount} 钻石`,
-    ruleKey: rule.key,
-    ruleVersion: rule.version
+    metadata: getDiamondRuleSnapshot(rule)
+  });
+}
+
+function getDiamondRuleSnapshot(rule: { key: DiamondRuleKey; version: number; amount: number }) {
+  return { diamondRuleKey: rule.key, diamondRuleVersion: rule.version, configuredAmount: rule.amount };
+}
+
+export async function getDailyActiveReward(tx: RewardTransactionClient, totalAttempts: number, visitedAt: Date) {
+  const medal = getMedalRule(getMedalLevel(totalAttempts));
+  const rule = await getDiamondRuleConfig(tx, medal.dailyActiveRuleKey);
+  if (!rule.enabled) return null;
+
+  return {
+    amount: rule.amount,
+    occurredOn: getBeijingDate(visitedAt),
+    createdAt: visitedAt,
+    note: `每日首次访问奖励：${medal.label} +${rule.amount} 钻石`,
+    metadata: {
+      ...getDiamondRuleSnapshot(rule),
+      dateKey: getBeijingDateKey(visitedAt),
+      medalLevel: medal.level,
+      medalLabel: medal.label
+    }
+  };
+}
+
+export async function grantDailyActiveReward(
+  tx: RewardTransactionClient,
+  userId: string,
+  reward: { amount: number; occurredOn: Date; createdAt: Date; note: string; metadata: Prisma.InputJsonObject }
+) {
+  return grantDiamonds(tx, {
+    ...reward,
+    userId,
+    type: "daily_active_bonus",
+    dedupeKey: `${userId}:daily_active:${getBeijingDateKey(reward.occurredOn)}`
   });
 }
 
 export async function recordDailyActiveDiamondBonus(userId: string) {
-  const dateKey = getBeijingDateKey();
-  const dedupeKey = `${userId}:daily_active:${dateKey}`;
+  const now = new Date();
+  const dedupeKey = `${userId}:daily_active:${getBeijingDateKey(now)}`;
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -287,23 +318,8 @@ export async function recordDailyActiveDiamondBonus(userId: string) {
       }
 
       const totalAttempts = await tx.questionAttempt.count({ where: { userId } });
-      const medal = getMedalRule(getMedalLevel(totalAttempts));
-      const rule = await getDiamondRuleConfig(tx, medal.dailyActiveRuleKey);
-      if (!rule.enabled) {
-        return null;
-      }
-
-      return grantDiamonds(tx, {
-        userId,
-        type: "daily_active_bonus",
-        amount: rule.amount,
-        occurredOn: getBeijingDate(),
-        dedupeKey,
-        note: `每日首次访问奖励：${medal.label} +${rule.amount} 钻石`,
-        ruleKey: rule.key,
-        ruleVersion: rule.version,
-        metadata: { dateKey, medalLevel: medal.level, medalLabel: medal.label }
-      });
+      const reward = await getDailyActiveReward(tx, totalAttempts, now);
+      return reward && grantDailyActiveReward(tx, userId, reward);
     });
   } catch (error) {
     if (uniqueConstraintFailed(error)) {
@@ -332,9 +348,8 @@ export async function grantDailyAnswerDiamondBonuses(userId: string, occurredOn:
           occurredOn,
           dedupeKey,
           note: `每日答题达到 ${step * dailyAnswerStepSize} 道奖励 ${rule.amount} 钻石`,
-          ruleKey: rule.key,
-          ruleVersion: rule.version,
           metadata: {
+            ...getDiamondRuleSnapshot(rule),
             dateKey,
             step,
             threshold: step * dailyAnswerStepSize

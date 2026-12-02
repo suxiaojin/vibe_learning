@@ -6,6 +6,7 @@ import { BookOpenCheck, CheckCircle2, Gift, GraduationCap, Lock, Mail, Smartphon
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { PublicSystemSettings } from "@/lib/system-settings";
+import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
 
 const marketingIconMap = {
@@ -146,9 +147,13 @@ function FieldShell({
 
 export function RegisterPanel({
   error,
-  settings
+  settings,
+  returnTo,
+  trialSelection = null
 }: {
   error?: string;
+  returnTo?: string | null;
+  trialSelection?: TrialCourseSelection | null;
   settings: Pick<
     PublicSystemSettings,
     "loginMarketingIcon" | "loginMarketingTitle" | "loginMarketingDescription"
@@ -476,7 +481,11 @@ export function RegisterPanel({
       }
 
       showSuccess(payload.data?.message || "注册成功，正在进入系统。");
-      window.setTimeout(() => router.replace(payload.data?.redirectTo || "/learn"), 1200);
+      const next = payload.data?.redirectTo || "/learn";
+      const destination = (trialSelection || returnTo) && next === "/learn" ? trialSelectionHref("/course-center", trialSelection, undefined, returnTo)
+        : (trialSelection || returnTo) && next === "/login" ? trialSelectionHref("/login", trialSelection, undefined, returnTo)
+        : next;
+      window.setTimeout(() => router.replace(destination), 1200);
     } catch {
       showError("注册失败，请检查网络后重试。");
     } finally {
@@ -494,7 +503,7 @@ export function RegisterPanel({
           <p className="truncate text-base font-black text-[#181b2f]">{settings.loginMarketingTitle}</p>
           <p className="mt-1 line-clamp-2 text-sm font-medium text-[#202438]">{settings.loginMarketingDescription}</p>
         </div>
-        <Link className="shrink-0 text-sm font-bold text-[#5d35ff] transition hover:text-[#3f22c8]" href="/login">
+        <Link className="shrink-0 text-sm font-bold text-[#5d35ff] transition hover:text-[#3f22c8]" href={trialSelectionHref("/login", trialSelection, undefined, returnTo)}>
           登录
         </Link>
       </div>

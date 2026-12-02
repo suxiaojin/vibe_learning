@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import bcrypt from "bcryptjs";
-import { CheckCircle2, ChevronLeft, ChevronRight, Crown, Gem, KeyRound, Mail, Medal, Pencil, Phone, School, Trash2, Trophy, UserRound } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Crown, Gem, ImageDown, KeyRound, Mail, Medal, Pencil, Phone, School, Share2, Trash2, Trophy, UserRound } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -8,6 +8,7 @@ import { AutoDismissMessage } from "@/components/auto-dismiss-message";
 import { AvatarUploadForm } from "@/components/avatar-upload-form";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { DiamondRechargeQrPreview } from "@/components/diamond-recharge-qr-preview";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { HomeProfileEditor } from "@/components/home-profile-editor";
 import { MeTabs, type MeTab } from "@/components/me-tabs";
 import { SaveLearningActivityImageButton } from "@/components/save-learning-activity-image-button";
@@ -17,11 +18,12 @@ import { SocialMedalBadge } from "@/components/social-medal-badge";
 import { SocialPostActions } from "@/components/social-post-actions";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { SurfaceCard } from "@/components/student-ui";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
 import { AvatarStorageError, deleteStoredAvatarByUrl, storeUploadedAvatar } from "@/lib/avatar-storage";
 import type { BuddyShareCard } from "@/lib/buddy-share-cards";
 import { deleteBuddyPost, listProfileBuddyPosts } from "@/lib/buddy-posts";
-import { isDefaultAvatarSrc } from "@/lib/default-avatars";
+import { DEFAULT_AVATARS, isDefaultAvatarSrc } from "@/lib/default-avatars";
+import { getGuestAttempts, recordGuestDailyVisit } from "@/lib/guest-learning";
 import { prisma } from "@/lib/prisma";
 import { medalRules } from "@/lib/rewards";
 import { getSocialProfile } from "@/lib/social";
@@ -133,6 +135,35 @@ type SocialProfile = Awaited<ReturnType<typeof getSocialProfile>>;
 type ProfilePost = Awaited<ReturnType<typeof listProfileBuddyPosts>>["items"][number];
 type DailyAttemptStat = { count: number; dateKey: string };
 
+async function GuestProfile({ activeTab, requestedDiamondPage }: { activeTab: MeTab; requestedDiamondPage: number }) {
+  const [guestSessionId, { diamondRechargeQrCodeUrl }] = await Promise.all([
+    recordGuestDailyVisit(),
+    getSystemSettings(["diamondRechargeQrCodeUrl"])
+  ]);
+  const [quizzes, dailyLogins] = guestSessionId ? await Promise.all([
+    prisma.guestChallengeQuiz.findMany({ where: { guestSessionId }, select: { attempts: true } }),
+    prisma.guestDailyLogin.findMany({ where: { guestSessionId }, orderBy: { occurredOn: "desc" } })
+  ]) : [[], []];
+  const attempts = quizzes.flatMap((quiz) => getGuestAttempts(quiz).map(({ answeredAt }) => ({ createdAt: new Date(answeredAt) })));
+  const dailyAttempts = summarizeDailyAttempts(attempts);
+  const dailyAttemptStats = Object.entries(dailyAttempts).map(([dateKey, count]) => ({ dateKey, count }));
+  const totalPages = Math.max(1, Math.ceil(dailyLogins.length / diamondPageSize));
+  const currentPage = Math.min(requestedDiamondPage, totalPages);
+  const transactions = dailyLogins.slice((currentPage - 1) * diamondPageSize, currentPage * diamondPageSize)
+    .map((login) => ({ ...login, id: login.occurredOn.toISOString(), type: "daily_active_bonus" }));
+
+  return (
+    <StudentPageShell active="me" contentClassName="xl:px-8">
+      <MeTabs initialTab={activeTab} notices={null} panels={{
+        homepage: <SurfaceCard><p className="text-sm text-slate-600">登录后查看你的主页。</p></SurfaceCard>,
+        profile: <SurfaceCard><p className="text-sm text-slate-600">登录后查看和编辑个人信息。</p></SurfaceCard>,
+        medals: <MedalTrack activity={{ dailyAttempts, dailyAttemptStats, totalAttempts: attempts.length }} />,
+        diamonds: <DiamondPanel currentPage={currentPage} rechargeQrCodeUrl={diamondRechargeQrCodeUrl} totalCount={dailyLogins.length} totalPages={totalPages} transactions={transactions} />
+      }} />
+    </StudentPageShell>
+  );
+}
+
 export default async function MePage({
   searchParams
 }: {
@@ -143,10 +174,11 @@ export default async function MePage({
     diamondPage?: string;
   }>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
   const query = await searchParams;
   const activeTab = getActiveMeTab(query?.tab);
   const requestedDiamondPage = getPositivePage(query?.diamondPage);
+  if (!user) return <GuestProfile activeTab={activeTab} requestedDiamondPage={requestedDiamondPage} />;
   const diamondTransactionCount = await prisma.diamondTransaction.count({ where: { userId: user.id } });
   const diamondPageCount = Math.max(1, Math.ceil(diamondTransactionCount / diamondPageSize));
   const diamondPage = Math.min(requestedDiamondPage, diamondPageCount);
@@ -241,15 +273,12 @@ export default async function MePage({
             </section>
           ),
           medals: (
-            <MedalTrack
-              avatarColor={avatarColor}
-              avatarImage={avatarImage}
-              dailyAttemptStats={dailyAttemptStats}
-              dailyAttempts={dailyAttempts}
-              nickname={nickname}
-              totalAttempts={totalAttempts}
-              username={fullUser.username}
-            />
+            <MedalTrack activity={{ dailyAttemptStats, dailyAttempts, totalAttempts }} profile={{
+              avatarColor,
+              avatarImage,
+              nickname,
+              username: fullUser.username
+            }} />
           ),
           diamonds: (
             <DiamondPanel
@@ -724,38 +753,24 @@ function getPostRepostSource(post: {
     : undefined;
 }
 
-function MedalTrack({
-  avatarColor,
-  avatarImage,
-  dailyAttemptStats,
-  dailyAttempts,
-  nickname,
-  totalAttempts,
-  username
-}: {
+type MedalTrackProfile = {
   avatarColor: string;
   avatarImage: string;
+  nickname: string;
+  username: string;
+};
+
+type MedalTrackActivity = {
   dailyAttemptStats: DailyAttemptStat[];
   dailyAttempts: Record<string, number>;
-  nickname: string;
   totalAttempts: number;
-  username: string;
-}) {
-  const expertTarget = medalRules.find((rule) => rule.level === "expert")?.minAttempts || 200;
-  const scholarTarget = medalRules.find((rule) => rule.level === "scholar")?.minAttempts || 300;
-  const nextRule = medalRules.find((rule) => rule.minAttempts > totalAttempts);
-  const remaining = nextRule ? Math.max(0, nextRule.minAttempts - totalAttempts) : 0;
-  const progress =
-    totalAttempts >= scholarTarget
-      ? 100
-      : totalAttempts >= expertTarget
-        ? 50 + ((totalAttempts - expertTarget) / (scholarTarget - expertTarget)) * 50
-        : (totalAttempts / expertTarget) * 50;
-  const progressPercent = Math.max(0, Math.min(100, progress));
+};
+
+function MedalTrack({ profile, activity }: { profile?: MedalTrackProfile; activity: MedalTrackActivity }) {
+  const { avatarColor = "green", avatarImage = DEFAULT_AVATARS[0].src, nickname = "上岸者" } = profile || {};
+  const { dailyAttemptStats, dailyAttempts, totalAttempts } = activity;
   const monthAttemptCount = getCurrentMonthAttemptCount(dailyAttempts);
   const { currentStreakDays, longestStreakDays, peakDailyAttemptCount } = summarizeAnswerActivity(dailyAttemptStats);
-  const activeLearningShareContent = "晒一下最近的学习节奏，继续冲。";
-  const activeLearningShareSuggestions = getActiveLearningShareSuggestions();
   const activeLearningWeeks = buildHeatmapWeeks(dailyAttempts);
   const activeLearningShareCard: BuddyShareCard = {
     type: "active_learning_card",
@@ -767,47 +782,52 @@ function MedalTrack({
     weeks: activeLearningWeeks
   };
   const profileDataCards = [
-    { label: "累计答题", value: `${totalAttempts} 道` },
-    { label: "本月答题", value: `${monthAttemptCount} 道` },
-    { label: "峰值答题数", value: `${peakDailyAttemptCount} 道` },
-    { label: "当前连续天数", value: `${currentStreakDays} 天` },
-    { label: "最长连续天数", value: `${longestStreakDays} 天` }
-  ];
-  const nodes = [
-    { label: "小白", threshold: 0, position: 0, icon: Medal, colorClass: "bg-[#B87333] text-white" },
-    { label: "达人", threshold: expertTarget, position: 50, icon: Trophy, colorClass: "bg-[#94A3B8] text-white" },
-    { label: "学霸", threshold: scholarTarget, position: 100, icon: Crown, colorClass: "bg-[#D4A017] text-white" }
-  ];
+    { label: "累计答题", count: totalAttempts, unit: "道" },
+    { label: "本月答题", count: monthAttemptCount, unit: "道" },
+    { label: "峰值答题数", count: peakDailyAttemptCount, unit: "道" },
+    { label: "当前连续天数", count: currentStreakDays, unit: "天" },
+    { label: "最长连续天数", count: longestStreakDays, unit: "天" }
+  ].map(({ label, count, unit }) => ({ label, value: `${count} ${unit}` }));
+  const shareActionClass = "min-h-11 !rounded-md !border-0 !bg-transparent !px-2 !py-1 text-sm !font-medium !text-slate-600 hover:!text-teal focus-visible:outline-none focus-visible:!ring-2 focus-visible:!ring-teal/30";
 
   return (
-    <SurfaceCard className="overflow-hidden p-0">
+    <SurfaceCard className={cn("p-0", profile && "overflow-hidden")}>
       <div className="mx-auto max-w-5xl px-4 pb-6 pt-4 sm:px-6 md:pb-7">
         <div className="relative">
           <div className="flex min-h-11 items-center justify-end gap-1 md:absolute md:-top-6 md:right-0">
-            <ShareToBuddyButton
-              buttonClassName="min-h-11 !rounded-md !border-0 !bg-transparent !px-2 !py-1 text-sm !font-medium !text-slate-600 hover:!text-teal focus-visible:outline-none focus-visible:!ring-2 focus-visible:!ring-teal/30"
-              buttonIconSize={16}
-              buttonLabel="分享"
-              contentSuggestions={activeLearningShareSuggestions}
-              copyContext="active_learning"
-              defaultContent={activeLearningShareContent}
-              shareCard={activeLearningShareCard}
-              sourceLabel="学习活跃度"
-            />
-            <SaveLearningActivityImageButton
-              avatarColor={avatarColor}
-              avatarImage={avatarImage}
-              nickname={nickname}
-              stats={profileDataCards}
-              username={username}
-              weeks={activeLearningWeeks}
-            />
+            {profile ? <>
+              <ShareToBuddyButton
+                buttonClassName={shareActionClass}
+                buttonIconSize={16}
+                buttonLabel="分享"
+                contentSuggestions={getActiveLearningShareSuggestions()}
+                copyContext="active_learning"
+                defaultContent="晒一下最近的学习节奏，继续冲。"
+                shareCard={activeLearningShareCard}
+                sourceLabel="学习活跃度"
+              />
+              <SaveLearningActivityImageButton
+                avatarColor={avatarColor}
+                avatarImage={avatarImage}
+                nickname={nickname}
+                stats={profileDataCards}
+                username={profile.username}
+                weeks={activeLearningWeeks}
+              />
+            </> : <>
+              <GuestLoginButton className={cn("inline-flex items-center justify-center gap-2 transition", shareActionClass)} message="登录后可分享学习活跃度">
+                <Share2 aria-hidden="true" size={16} />分享
+              </GuestLoginButton>
+              <GuestLoginButton className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium text-slate-600 transition hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/30" message="登录后可保存学习活跃度图片">
+                <ImageDown aria-hidden="true" size={16} />保存图片
+              </GuestLoginButton>
+            </>}
           </div>
 
           <div className="flex flex-col items-center pb-1 pt-1 text-center md:pt-5">
             <Avatar name={nickname} color={avatarColor} image={avatarImage} size="header" />
             <h1 className="mt-3 max-w-full break-words text-2xl font-bold leading-tight text-ink">{nickname}</h1>
-            <p className="mt-1 max-w-full break-all text-sm font-medium text-slate-500">@{username}</p>
+            <p className="mt-1 max-w-full break-all text-sm font-medium text-slate-500">{profile ? `@${profile.username}` : "注册后保留学习记录"}</p>
           </div>
         </div>
 
@@ -821,10 +841,28 @@ function MedalTrack({
         </ul>
 
         <div className="mx-auto mt-6 max-w-4xl">
-          <AnswerHeatmap dailyAttempts={dailyAttempts} />
+          <AnswerHeatmap weeks={activeLearningWeeks} />
         </div>
 
-        <section className="mx-auto mt-8 max-w-4xl" aria-labelledby="my-medals-title">
+        <div className="mt-8"><MedalProgress totalAttempts={totalAttempts} /></div>
+      </div>
+    </SurfaceCard>
+  );
+}
+
+function MedalProgress({ totalAttempts }: { totalAttempts?: number }) {
+  const count = totalAttempts ?? 0;
+  const expertTarget = medalRules.find((rule) => rule.level === "expert")?.minAttempts || 200;
+  const scholarTarget = medalRules.find((rule) => rule.level === "scholar")?.minAttempts || 300;
+  const nextRule = medalRules.find((rule) => rule.minAttempts > count);
+  const remaining = nextRule ? Math.max(0, nextRule.minAttempts - count) : 0;
+  const progressPercent = Math.min(100, count >= expertTarget ? 50 + ((count - expertTarget) / (scholarTarget - expertTarget)) * 50 : (count / expertTarget) * 50);
+  const nodes = [
+    { label: "小白", threshold: 0, position: 0, icon: Medal, colorClass: "bg-[#B87333] text-white" },
+    { label: "达人", threshold: expertTarget, position: 50, icon: Trophy, colorClass: "bg-[#94A3B8] text-white" },
+    { label: "学霸", threshold: scholarTarget, position: 100, icon: Crown, colorClass: "bg-[#D4A017] text-white" }
+  ];
+  return <section className="mx-auto max-w-4xl" aria-labelledby="my-medals-title">
           <div className="flex items-center gap-2">
             <Medal className="text-teal" size={20} />
             <h2 id="my-medals-title" className="text-lg font-semibold text-ink">我的勋章</h2>
@@ -833,11 +871,12 @@ function MedalTrack({
           <div className="mx-auto mt-2 max-w-3xl px-2 py-3 sm:px-4">
             <div className="relative w-full px-2 pb-14 pt-8 text-xs">
               <div className="absolute left-2 right-2 top-[62px] h-1.5 rounded-full bg-slate-200" />
-              <div className="absolute left-2 top-[62px] h-1.5 rounded-full bg-honey" style={{ width: `calc((100% - 16px) * ${progressPercent / 100})` }} />
+              {totalAttempts !== undefined && <><div className="absolute left-2 top-[62px] h-1.5 rounded-full bg-honey" style={{ width: `calc((100% - 16px) * ${progressPercent / 100})` }} />
               <div className="absolute top-[57px] z-20 size-4 rounded-full border-2 border-white bg-teal shadow-soft" style={{ left: `calc(8px + (100% - 16px) * ${progressPercent / 100})`, transform: "translateX(-50%)" }} />
+              </>}
 
               {nodes.map((node) => {
-                const reached = totalAttempts >= node.threshold;
+                const reached = totalAttempts !== undefined && count >= node.threshold;
                 const Icon = node.icon;
                 return (
                   <div key={node.label} className="absolute top-0 z-10 w-20" style={{ left: `calc(8px + (100% - 16px) * ${node.position / 100})`, transform: nodeTransform(node.position) }}>
@@ -852,6 +891,7 @@ function MedalTrack({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200/70 pt-3 text-xs font-semibold">
+              {totalAttempts === undefined ? <span className="text-slate-500">登录后查看你的勋章进度</span> : <>
               <span className="text-slate-500">
                 当前进度：<strong className="text-sky-600">{totalAttempts}</strong> 道
               </span>
@@ -864,12 +904,10 @@ function MedalTrack({
                   <strong className="text-teal">已获得最高勋章</strong>
                 )}
               </span>
+              </>}
             </div>
           </div>
-        </section>
-      </div>
-    </SurfaceCard>
-  );
+        </section>;
 }
 
 function nodeTransform(position: number) {
@@ -890,12 +928,7 @@ function getActiveLearningShareSuggestions(): ShareCopySuggestion[] {
   ];
 }
 
-function AnswerHeatmap({
-  dailyAttempts
-}: {
-  dailyAttempts: Record<string, number>;
-}) {
-  const weeks = buildHeatmapWeeks(dailyAttempts);
+function AnswerHeatmap({ weeks }: { weeks: ReturnType<typeof buildHeatmapWeeks> }) {
   const monthHeaders = weeks.map((week, weekIndex) => getWeekMonthLabel(week, weekIndex));
 
   return (
@@ -925,12 +958,13 @@ function AnswerHeatmap({
                 {week.map((day) => (
                   <span
                     key={day.key}
-                    aria-label={`${day.key} 答题 ${day.count} 道`}
+                    aria-label={day.future ? undefined : `${day.key} 答题 ${day.count} 道`}
+                    aria-hidden={day.future || undefined}
                     className={cn(
                       "block size-3 rounded-[3px] border",
                       day.future ? "border-transparent bg-transparent" : heatmapLevelClasses[day.level]
                     )}
-                    title={`${day.key}：${day.count} 道`}
+                    title={day.future ? undefined : `${day.key}：${day.count} 道`}
                   />
                 ))}
               </div>

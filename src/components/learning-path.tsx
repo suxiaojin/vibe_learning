@@ -31,6 +31,7 @@ type LearningPathProps = {
     courseType: "public_subject" | "major";
   };
   initialPointId?: string;
+  guestMode?: boolean;
   themeKey?: string;
   path: {
     passedCount: number;
@@ -47,7 +48,7 @@ const text = {
   questions: "\u9898"
 } as const;
 
-export function LearningPath({ course, initialPointId, path, themeKey }: LearningPathProps) {
+export function LearningPath({ course, initialPointId, guestMode = false, path, themeKey }: LearningPathProps) {
   const theme = getLearningPathTheme(themeKey);
   const firstActivePoint = useMemo(
     () =>
@@ -151,7 +152,11 @@ export function LearningPath({ course, initialPointId, path, themeKey }: Learnin
               <div id={`point-${point.id}`} key={point.id} className={cn("relative flex w-full scroll-mt-48 justify-center", offset)}>
                 {index < path.points.length - 1 ? <div className="absolute left-1/2 top-20 h-12 w-1 -translate-x-1/2 rounded-full bg-slate-200" /> : null}
                 <Link
-                  href={locked ? "/learn" : `/learn/${point.id}`}
+                  href={locked ? "/learn" : guestMode ? `/learn/guest/${point.id}` : `/learn/${point.id}`}
+                  prefetch={guestMode ? false : undefined}
+                  aria-disabled={guestMode && locked ? true : undefined}
+                  tabIndex={guestMode && locked ? -1 : undefined}
+                  onClick={guestMode && locked ? (event) => event.preventDefault() : undefined}
                   className={cn("group relative flex flex-col items-center text-center", locked && "cursor-not-allowed")}
                 >
                   {point.status === "unlocked" ? (

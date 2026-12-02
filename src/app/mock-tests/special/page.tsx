@@ -3,38 +3,44 @@ import type { ReactNode } from "react";
 import { ArrowLeft, CircleMinus } from "lucide-react";
 import { EmptyMockTestState, MockTestPageFrame } from "@/app/mock-tests/mock-test-components";
 import { SpecialPracticeProgress } from "@/app/mock-tests/special/special-practice-progress";
-import { PastExamList } from "@/app/mock-tests/special/past-exam-list";
-import { getPastExams } from "@/lib/past-exams";
+import { GuestPastExamList, PastExamList } from "@/app/mock-tests/special/past-exam-list";
+import { getPastExams, listPastExamSummaries } from "@/lib/past-exams";
+import { publishedPastExamScope } from "@/lib/past-exam-purchase";
 import { ChallengeDifficultyStars } from "@/components/challenge-difficulty-stars";
-import { requireUser } from "@/lib/auth";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
+import { getCurrentUser } from "@/lib/auth";
+import { getGuestFoundationProfile } from "@/lib/guest-learning";
 import {
   getMockTestContext,
+  listGuestSpecialPracticeSections,
   normalizeMockTestCourseKey,
-  type MockTestQuestion,
-  type MockTestSection
+  type MockTestSectionSummary
 } from "@/lib/mock-tests";
 
 const PAGE_SIZE = 10;
+type PracticeListRow = MockTestSectionSummary & { questionIds?: string[] };
 
 export default async function SpecialPracticePage({
   searchParams
 }: {
   searchParams?: Promise<{ course?: string; page?: string; tab?: string }>;
 }) {
-  const [user, query] = await Promise.all([requireUser(), searchParams]);
+  const [user, query] = await Promise.all([getCurrentUser(), searchParams]);
   const courseKey = normalizeMockTestCourseKey(query?.course);
   const isPast = query?.tab === "past";
-  const context = isPast ? null : await getMockTestContext(user.id, courseKey);
-  const pastExams = isPast ? await getPastExams(user.id, courseKey) : null;
-  const practiceSections = context?.practiceSections || [];
+  const guest = user ? null : await getGuestFoundationProfile();
+  const context = isPast || !user ? null : await getMockTestContext(user.id, courseKey);
+  const guestPractice = isPast || user ? null : await listGuestSpecialPracticeSections(guest?.profile || null, courseKey);
+  const pastExams = isPast && user ? await getPastExams(user.id, courseKey) : null;
+  const guestPastExams = isPast && guest ? await listPastExamSummaries(publishedPastExamScope(guest.profile, courseKey)) : null;
+  const practiceSections: PracticeListRow[] = context?.practiceSections.map(({ questions, ...section }) => ({
+    ...section, questionCount: questions.length, questionIds: questions.map(({ id }) => id)
+  })) || guestPractice?.practiceSections || [];
   const totalSections = practiceSections.length;
   const totalPages = Math.max(1, Math.ceil(totalSections / PAGE_SIZE));
   const currentPage = normalizePage(query?.page, totalPages);
   const offset = (currentPage - 1) * PAGE_SIZE;
   const visibleSections = practiceSections.slice(offset, offset + PAGE_SIZE);
-  const questionsBySectionId = new Map<string, MockTestQuestion[]>(
-    visibleSections.map((section) => [section.id, section.questions])
-  );
 
   return (
     <MockTestPageFrame>
@@ -47,9 +53,11 @@ export default async function SpecialPracticePage({
         <Link className={`border-b-2 px-2 py-4 font-semibold ${isPast ? "border-teal text-teal" : "border-transparent text-slate-500"}`} href={`/mock-tests/special?course=${courseKey}&tab=past`}>历年真题</Link>
       </nav>
       {isPast ? (
-        !pastExams?.ownerName ? <EmptyMockTestState title="还没有可用课程" description="请先回到课程中心保存公共课和专业课。" /> :
-        <PastExamList courseKey={courseKey} userId={user.id} papers={pastExams.papers.map((paper) => ({ id: paper.id, title: paper.title, diamondPrice: paper.diamondPrice, purchased: paper.purchases.length > 0, questionIds: paper.questions.map((item) => item.question.id) }))} />
-      ) : !context?.group ? (
+        user && pastExams?.ownerName
+          ? <PastExamList courseKey={courseKey} userId={user.id} papers={pastExams.papers.map((paper) => ({ id: paper.id, title: paper.title, diamondPrice: paper.diamondPrice, purchased: paper.purchases.length > 0, questionIds: paper.questions.map((item) => item.question.id) }))} />
+          : guestPastExams ? <GuestPastExamList papers={guestPastExams} />
+          : <EmptyMockTestState title="还没有可用课程" description="请先回到课程中心保存公共课和专业课。" />
+      ) : !(context?.group || guestPractice?.group) ? (
         <EmptyMockTestState description="请先回到课程中心保存公共课和专业课，系统会按你的课程生成练习入口。" title="还没有可用课程" />
       ) : totalSections === 0 ? (
         <EmptyMockTestState description="管理员还没有为当前课程发布专项练习关卡。" title="还没有专项练习" />
@@ -57,7 +65,7 @@ export default async function SpecialPracticePage({
         <SpecialPracticeTable
           courseKey={courseKey}
           currentPage={currentPage}
-          questionsBySectionId={questionsBySectionId}
+          guest={!user}
           sections={visibleSections}
           totalPages={totalPages}
         />
@@ -68,14 +76,14 @@ export default async function SpecialPracticePage({
 
 function SpecialPracticeTable({
   courseKey,
-  questionsBySectionId,
+  guest,
   sections,
   currentPage,
   totalPages
 }: {
   courseKey: "public_subject" | "major";
-  questionsBySectionId: ReadonlyMap<string, MockTestQuestion[]>;
-  sections: MockTestSection[];
+  guest: boolean;
+  sections: PracticeListRow[];
   currentPage: number;
   totalPages: number;
 }) {
@@ -95,7 +103,7 @@ function SpecialPracticeTable({
               <SpecialPracticeRow
                 key={section.id}
                 courseKey={courseKey}
-                questionIds={(questionsBySectionId.get(section.id) || []).map((question) => question.id)}
+                guest={guest}
                 section={section}
                 toneIndex={index}
               />
@@ -123,13 +131,13 @@ function SpecialPracticeTable({
 
 function SpecialPracticeRow({
   courseKey,
-  questionIds,
+  guest,
   section,
   toneIndex
 }: {
   courseKey: "public_subject" | "major";
-  questionIds: string[];
-  section: MockTestSection;
+  guest: boolean;
+  section: PracticeListRow;
   toneIndex: number;
 }) {
   return (
@@ -150,14 +158,14 @@ function SpecialPracticeRow({
           <ChallengeDifficultyStars compact value={section.difficultyRating} />
         )}
       </div>
-      <SpecialPracticeProgress questionIds={questionIds} sectionId={section.id} toneIndex={toneIndex} />
+      <SpecialPracticeProgress guestQuestionCount={guest ? section.questionCount : undefined} questionIds={section.questionIds || []} sectionId={section.id} toneIndex={toneIndex} />
       <div className="text-right">
-        <Link
+        {guest ? <GuestLoginButton className="primary-button min-h-11 bg-teal px-4 text-sm" message="登录后可开始答题">开始答题</GuestLoginButton> : <Link
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25"
           href={buildPracticeHref(courseKey, section.id)}
         >
           开始答题
-        </Link>
+        </Link>}
       </div>
     </div>
   );

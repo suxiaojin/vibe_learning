@@ -6,6 +6,7 @@ import { BookOpenCheck, Eye, EyeOff, Gift, GraduationCap, Lock, Mail, Sparkles, 
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import type { PublicSystemSettings } from "@/lib/system-settings";
+import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
 
 const marketingIconMap = {
@@ -162,13 +163,17 @@ function AgreementLine({
 
 export function LoginPanel({
   settings,
-  error
+  error,
+  returnTo,
+  trialSelection = null
 }: {
   settings: Pick<
     PublicSystemSettings,
     "loginMarketingIcon" | "loginMarketingTitle" | "loginMarketingDescription" | "loginWelcomeTitle"
   >;
   error?: string;
+  returnTo?: string | null;
+  trialSelection?: TrialCourseSelection | null;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"password" | "email">("password");
@@ -252,7 +257,9 @@ export function LoginPanel({
         body: JSON.stringify({
           email: emailLoginEmail,
           emailCode: emailLoginCode,
-          agreement: emailLoginAgreement
+          agreement: emailLoginAgreement,
+          trialSelection,
+          returnTo
         })
       });
       const payload = (await response.json().catch(() => null)) as {
@@ -285,7 +292,7 @@ export function LoginPanel({
           <p className="truncate text-base font-black text-[#181b2f]">{settings.loginMarketingTitle}</p>
           <p className="mt-1 line-clamp-2 text-sm font-medium text-[#202438]">{settings.loginMarketingDescription}</p>
         </div>
-        <Link className="shrink-0 text-sm font-bold text-[#5d35ff] transition hover:text-[#3f22c8]" href="/register">
+        <Link className="shrink-0 text-sm font-bold text-[#5d35ff] transition hover:text-[#3f22c8]" href={trialSelectionHref("/register", trialSelection, undefined, returnTo)}>
           注册
         </Link>
       </div>
@@ -308,6 +315,12 @@ export function LoginPanel({
 
         {tab === "password" ? (
           <form action="/api/auth/login" method="post" className="mt-10 grid gap-9">
+            {returnTo && <input name="returnTo" type="hidden" value={returnTo} />}
+            {trialSelection && <>
+              <input name="trialRegion" type="hidden" value={trialSelection.regionId} />
+              <input name="trialMajor" type="hidden" value={trialSelection.majorId} />
+              {trialSelection.publicSubjectId && <input name="trialSubject" type="hidden" value={trialSelection.publicSubjectId} />}
+            </>}
             <div className="grid gap-9">
               <FormField
                 autoComplete="username"

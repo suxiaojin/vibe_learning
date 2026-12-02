@@ -149,6 +149,90 @@ export async function createBuddyPost(authorId: string, contentInput: string, sh
   return toBuddyPostDto(post, authorId);
 }
 
+const guestFeedWhere = {
+  deletedAt: null,
+  author: { role: "student", status: "active" }
+} satisfies Prisma.BuddyPostWhereInput;
+
+const guestPostSelect = {
+  id: true,
+  type: true,
+  content: true,
+  sharePayload: true,
+  createdAt: true,
+  deletedAt: true,
+  author: { select: {
+    id: true,
+    username: true,
+    role: true,
+    status: true,
+    studentProfile: { select: postStudentProfileSelect },
+    _count: { select: { attempts: true } }
+  } },
+  _count: { select: { likes: { where: { active: true } }, reposts: { where: { deletedAt: null } } } }
+} satisfies Prisma.BuddyPostSelect;
+
+type GuestPostRecord = Prisma.BuddyPostGetPayload<{ select: typeof guestPostSelect }> & { originalPost?: GuestPostRecord | null };
+
+type GuestBuddyPost = {
+  id: string;
+  type: "original" | "repost";
+  content: string;
+  sharePayload: BuddyShareCard | null;
+  createdAt: string;
+  author: ReturnType<typeof toPostUser>;
+  likeCount: number;
+  repostCount: number;
+  originalPost: GuestBuddyPost | null;
+};
+
+function toGuestBuddyPost(post: GuestPostRecord): GuestBuddyPost {
+  const source = post.originalPost;
+  return {
+    id: post.id,
+    type: post.type,
+    content: post.content || "",
+    sharePayload: normalizeBuddyShareInput(post.sharePayload),
+    createdAt: post.createdAt.toISOString(),
+    author: toPostUser(post.author),
+    likeCount: post._count.likes,
+    repostCount: post._count.reposts,
+    originalPost: post.type === "repost" && source && !source.deletedAt && source.author.role === "student" && source.author.status === "active"
+      ? toGuestBuddyPost(source) : null
+  };
+}
+
+export async function listGuestBuddyFeed(cursor?: string) {
+  const pageSize = 20;
+  const before = cursor ? await prisma.buddyPost.findUnique({
+    where: { id: cursor }, select: { createdAt: true, id: true }
+  }) : null;
+  if (cursor && !before) return { items: [], nextCursor: null };
+  const rows = await prisma.buddyPost.findMany({
+    where: {
+      ...guestFeedWhere,
+      ...(before ? { OR: [
+        { createdAt: { lt: before.createdAt } },
+        { createdAt: before.createdAt, id: { lt: before.id } }
+      ] } : {})
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: pageSize + 1,
+    select: {
+      ...guestPostSelect,
+      originalPost: { select: {
+        ...guestPostSelect,
+        originalPost: { select: {
+          ...guestPostSelect,
+          originalPost: { select: guestPostSelect }
+        } }
+      } }
+    }
+  });
+  const items = rows.slice(0, pageSize).map(toGuestBuddyPost);
+  return { items, nextCursor: rows.length > pageSize ? items.at(-1)?.id || null : null };
+}
+
 export async function deleteBuddyPost(authorId: string, postId: string) {
   const result = await prisma.buddyPost.updateMany({
     where: {

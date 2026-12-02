@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { apiError, apiOk } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
+import { summarizeChallengeScore } from "@/lib/challenge-score";
 import { answersEqual, bumpStudyStat } from "@/lib/learning";
 import { prisma } from "@/lib/prisma";
 import { isQuestionBankAutoGradedForOwner } from "@/lib/question-bank-types";
@@ -87,8 +88,7 @@ export async function POST(
   const correctCount = completed
     ? await prisma.questionAttempt.count({ where: { sessionId: session.id, gradingStatus: "auto_graded", isCorrect: true } })
     : 0;
-  const score = completed && scoredTotal > 0 ? Math.round((correctCount / scoredTotal) * 100) : null;
-  const passed = completed && (scoredTotal === 0 || (score || 0) >= 80);
+  const { score, passed } = summarizeChallengeScore(correctCount, scoredTotal);
   const newlyPassed = completed ? await recordSyllabusSectionProgress(user.id, sectionId, score, passed) : false;
   const diamondRewards = await bumpStudyStat(user.id, {
     questionsAnswered: 1,

@@ -8,7 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { MarkdownContent } from "@/components/agreement-content-page";
 import { HelpContactSidebar } from "@/components/help-contact-sidebar";
 import { StudentPageShell } from "@/components/student-page-shell";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { getSystemSettings } from "@/lib/system-settings";
 import { cn } from "@/lib/utils";
 
@@ -22,13 +22,13 @@ const tabs = [
 
 export default async function HelpPage({ searchParams }: { searchParams?: Promise<{ tab?: string }> }) {
   const [user, settings, params] = await Promise.all([
-    requireUser(),
+    getCurrentUser(),
     getSystemSettings(["faqContent", "customerServiceEmail"]),
     searchParams
   ]);
   const activeTab = params?.tab === "changelog" ? tabs[1] : tabs[0];
   const changelogs = activeTab.key === "changelog" ? await listPublishedChangelogs() : null;
-  const hasUnreadChangelogEntries = activeTab.key !== "changelog" && user.role === "student"
+  const hasUnreadChangelogEntries = activeTab.key !== "changelog" && user?.role === "student"
     ? await hasUnreadChangelogs(user.id)
     : false;
   const readThroughAt = new Date().toISOString();
@@ -40,7 +40,7 @@ export default async function HelpPage({ searchParams }: { searchParams?: Promis
       contentClassName="pr-24 lg:pr-28 xl:pr-28"
       maxWidthClassName="max-w-6xl"
     >
-      {activeTab.key === "changelog" ? (
+      {user && activeTab.key === "changelog" ? (
         <ChangelogReadMarker action={markChangelogsRead} readThroughAt={readThroughAt} />
       ) : null}
       <nav aria-label="面包屑" className="mb-5 flex items-center gap-2 text-sm text-slate-600">

@@ -105,16 +105,16 @@ export function SocialPostCard({
   renderActions?: (post: SocialPostNode) => ReactNode;
 }) {
   return (
-    <article id={id} className={cn(embedded ? "scroll-mt-6 p-4 transition-colors target:bg-sky-50/70 sm:p-5" : "surface-card p-4 sm:p-5", className)}>
-      <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-        <SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start justify-between gap-2 sm:gap-3">
-            <SocialPostAuthorHeader author={post.author} dateLabel={getDateLabel(post.createdAt)} />
-            {actionMenu}
-          </div>
-
-          {post.type === "original" ? (
+    <SocialPostFrame
+      actionMenu={actionMenu}
+      actions={renderActions?.(post)}
+      author={<SocialPostAuthorHeader author={post.author} dateLabel={getDateLabel(post.createdAt)} />}
+      avatar={<SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />}
+      className={className}
+      embedded={embedded}
+      id={id}
+    >
+      {post.type === "original" ? (
             <SocialPostBody content={post.content} sharePayload={post.sharePayload} />
           ) : (
             <div className="mt-4 min-w-0 space-y-3">
@@ -126,9 +126,23 @@ export function SocialPostCard({
                 sourceState={post.sourceState}
               />
             </div>
-          )}
+      )}
+    </SocialPostFrame>
+  );
+}
 
-          {renderActions ? <div className="mt-4 border-t border-slate-100 pt-4">{renderActions(post)}</div> : null}
+export function SocialPostFrame({ actionMenu, actions, author, avatar, children, className, embedded = false, id }: {
+  actionMenu?: ReactNode; actions?: ReactNode; author: ReactNode; avatar: ReactNode; children: ReactNode;
+  className?: string; embedded?: boolean; id?: string;
+}) {
+  return (
+    <article id={id} className={cn(embedded ? "scroll-mt-6 p-4 transition-colors target:bg-sky-50/70 sm:p-5" : "surface-card p-4 sm:p-5", className)}>
+      <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+        {avatar}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-start justify-between gap-2 sm:gap-3">{author}{actionMenu}</div>
+          {children}
+          {actions ? <div className="mt-4 border-t border-slate-100 pt-4">{actions}</div> : null}
         </div>
       </div>
     </article>
@@ -181,7 +195,7 @@ export function SocialRepostSourceCard({
   );
 }
 
-function SocialPostBody({
+export function SocialPostBody({
   compact = false,
   content,
   sharePayload
