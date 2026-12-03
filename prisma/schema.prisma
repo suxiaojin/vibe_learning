@@ -635,6 +635,7 @@ model RegionPublicSubject {
   region          Region        @relation(fields: [regionId], references: [id], onDelete: Cascade)
   publicSubject   PublicSubject @relation(fields: [publicSubjectId], references: [id], onDelete: Cascade)
   createdAt       DateTime      @default(now())
+  officialMaterialScopes OfficialStudyMaterialScope[]
 
   @@unique([regionId, publicSubjectId])
   @@index([regionId])
@@ -652,6 +653,7 @@ model RegionMajor {
   major                    Major                   @relation(fields: [majorId], references: [id], onDelete: Cascade)
   aiExplainPromptProfile   AiExplainPromptProfile? @relation(fields: [aiExplainPromptProfileId], references: [id], onDelete: SetNull)
   homepageTrial            HomepageTrialConfig?
+  officialMaterialScopes  OfficialStudyMaterialScope[]
   createdAt                DateTime                @default(now())
 
   @@unique([regionId, majorId])
@@ -1708,6 +1710,8 @@ model OfficialStudyMaterial {
   courseId         String?
   majorId          String?
   publicSubjectId  String?
+  categoryId       String?
+  hasScopedCourses Boolean                         @default(false)
   title            String
   description      String?                         @db.Text
   tag              String?                         @db.VarChar(50)
@@ -1734,7 +1738,9 @@ model OfficialStudyMaterial {
   course           LearningCourse?                 @relation(fields: [courseId], references: [id], onDelete: SetNull)
   major            Major?                          @relation(fields: [majorId], references: [id], onDelete: SetNull)
   publicSubject    PublicSubject?                  @relation(fields: [publicSubjectId], references: [id], onDelete: SetNull)
+  category         OfficialStudyMaterialCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   purchases        StudyProjectPurchase[]
+  scopes           OfficialStudyMaterialScope[]
   readProgress     OfficialStudyMaterialReadProgress[]
 
   @@index([visibility, fileStatus, sortOrder, publishedAt])
@@ -1742,8 +1748,34 @@ model OfficialStudyMaterial {
   @@index([courseId])
   @@index([majorId])
   @@index([publicSubjectId])
+  @@index([categoryId])
   @@index([storageBucket, storageKey])
   @@map("official_study_materials")
+}
+
+model OfficialStudyMaterialCategory {
+  id        String                  @id @default(cuid())
+  name      String                  @unique
+  createdAt DateTime                @default(now())
+  materials OfficialStudyMaterial[]
+
+  @@map("official_study_material_categories")
+}
+
+model OfficialStudyMaterialScope {
+  id                    String @id @default(cuid())
+  materialId            String
+  regionMajorId         String?
+  regionPublicSubjectId String?
+  material              OfficialStudyMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade, map: "official_material_scope_material_fkey")
+  regionMajor           RegionMajor? @relation(fields: [regionMajorId], references: [id], onDelete: Cascade, map: "official_material_scope_major_fkey")
+  regionPublicSubject   RegionPublicSubject? @relation(fields: [regionPublicSubjectId], references: [id], onDelete: Cascade, map: "official_material_scope_subject_fkey")
+
+  @@unique([materialId, regionMajorId], map: "official_scope_material_major_key")
+  @@unique([materialId, regionPublicSubjectId], map: "official_scope_material_subject_key")
+  @@index([regionMajorId], map: "official_scope_major_idx")
+  @@index([regionPublicSubjectId], map: "official_scope_subject_idx")
+  @@map("official_study_material_scopes")
 }
 
 model OfficialStudyMaterialReadProgress {

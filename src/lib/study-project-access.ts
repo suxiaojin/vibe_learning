@@ -71,20 +71,36 @@ export async function publicOfficialMaterialWhere(
 ): Promise<Prisma.OfficialStudyMaterialWhereInput> {
   const profile = await db.studentProfile.findUnique({
     where: { userId },
-    select: { majorId: true, publicSubjectId: true }
+    select: { regionId: true, majorId: true, publicSubjectId: true }
   });
   return publicOfficialMaterialScope(profile);
 }
 
-export function publicOfficialMaterialScope(profile: { majorId: string | null; publicSubjectId: string | null } | null): Prisma.OfficialStudyMaterialWhereInput {
+export function publicOfficialMaterialScope(profile: { regionId: string | null; majorId: string | null; publicSubjectId: string | null } | null): Prisma.OfficialStudyMaterialWhereInput {
   return {
     visibility: "public",
     fileStatus: "ready",
     deletedAt: null,
     OR: [
-      { majorId: null, publicSubjectId: null },
-      ...(profile?.majorId ? [{ majorId: profile.majorId }] : []),
-      ...(profile?.publicSubjectId ? [{ publicSubjectId: profile.publicSubjectId }] : [])
+      {
+        hasScopedCourses: false,
+        OR: [
+          { majorId: null, publicSubjectId: null },
+          ...(profile?.majorId ? [{ majorId: profile.majorId }] : []),
+          ...(profile?.publicSubjectId ? [{ publicSubjectId: profile.publicSubjectId }] : [])
+        ]
+      },
+      ...(profile?.regionId ? [{
+        hasScopedCourses: true,
+        scopes: {
+          some: {
+            OR: [
+              ...(profile.majorId ? [{ regionMajor: { regionId: profile.regionId, majorId: profile.majorId } }] : []),
+              ...(profile.publicSubjectId ? [{ regionPublicSubject: { regionId: profile.regionId, publicSubjectId: profile.publicSubjectId } }] : [])
+            ]
+          }
+        }
+      }] : [])
     ]
   };
 }

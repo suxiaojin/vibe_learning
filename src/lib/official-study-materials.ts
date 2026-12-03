@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { adminPurchaseStudentWhere } from "@/lib/admin-study-project-purchases";
@@ -9,8 +10,10 @@ const updateMaterialSchema = z.object({
   title: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).optional().nullable(),
   tag: z.string().trim().max(50).optional().nullable(),
+  categoryId: z.string().trim().min(1).max(120).optional().nullable(),
   scopeType: z.enum(["major", "public_subject"]).optional().nullable(),
   scopeId: z.string().trim().max(120).optional().nullable(),
+  scopeValues: z.array(z.string().regex(/^(major|public_subject):[^:]+$/)).max(5000).optional(),
   sortOrder: z.number().int().min(-10000).max(10000).optional()
 });
 
@@ -30,37 +33,75 @@ export type OfficialStudyMaterialUpload = {
   mimeType: string;
   size: number;
   body: Buffer;
+  categoryId?: string | null;
 };
+
+export async function listOfficialStudyMaterialCategories() {
+  return prisma.officialStudyMaterialCategory.findMany({
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, name: true }
+  });
+}
+
+export async function createOfficialStudyMaterialCategory(input: unknown) {
+  const parsed = z.object({ name: z.string().trim().min(1).max(50) }).safeParse(input);
+  if (!parsed.success || parsed.data.name === "其它") {
+    throw new OfficialStudyMaterialError("请输入有效的分类名称，‘其它’为默认分类。", 400, "OFFICIAL_CATEGORY_INVALID");
+  }
+  try {
+    return await prisma.officialStudyMaterialCategory.create({ data: { name: parsed.data.name }, select: { id: true, name: true } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new OfficialStudyMaterialError("该分类名称已存在。", 409, "OFFICIAL_CATEGORY_DUPLICATE");
+    }
+    throw error;
+  }
+}
+
+async function assertCategoryExists(categoryId: string | null | undefined) {
+  if (!categoryId) return;
+  const category = await prisma.officialStudyMaterialCategory.findUnique({ where: { id: categoryId }, select: { id: true } });
+  if (!category) throw new OfficialStudyMaterialError("所选分类不存在，请刷新后重试。", 400, "OFFICIAL_CATEGORY_INVALID");
+}
 
 export async function listOfficialStudyMaterialScopes() {
   const [majors, publicSubjects] = await Promise.all([
-    prisma.major.findMany({
-      where: { status: "published" },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true }
+    prisma.regionMajor.findMany({
+      select: {
+        id: true, majorId: true, displayName: true,
+        region: { select: { province: true, studySystem: true } },
+        major: { select: { name: true } }
+      }
     }),
-    prisma.publicSubject.findMany({
-      where: {
-        status: "published",
-        name: { in: ["大学语文", "高等数学"] }
-      },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true }
+    prisma.regionPublicSubject.findMany({
+      select: {
+        id: true, publicSubjectId: true,
+        region: { select: { province: true, studySystem: true } },
+        publicSubject: { select: { name: true } }
+      }
     })
   ]);
   return [
-    ...majors.map((item) => ({ ...item, type: "major" as const })),
-    ...publicSubjects.map((item) => ({ ...item, type: "public_subject" as const }))
-  ];
+    ...majors.map((item) => ({
+      id: item.id, ownerId: item.majorId, type: "major" as const,
+      ...item.region,
+      name: `${item.region.province}-${item.region.studySystem}-${item.displayName || item.major.name}`
+    })),
+    ...publicSubjects.map((item) => ({
+      id: item.id, ownerId: item.publicSubjectId, type: "public_subject" as const,
+      ...item.region,
+      name: `${item.region.province}-${item.region.studySystem}-${item.publicSubject.name}`
+    }))
+  ].sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
 }
 
 export async function listAdminOfficialStudyMaterials() {
   return prisma.officialStudyMaterial.findMany({
     where: { deletedAt: null },
     orderBy: [{ createdAt: "desc" }],
-    take: 300,
     include: {
       _count: { select: { purchases: { where: adminPurchaseStudentWhere } } },
+      scopes: true,
       course: { select: { id: true, name: true } },
       major: { select: { id: true, name: true } },
       publicSubject: { select: { id: true, name: true } },
@@ -97,6 +138,7 @@ export async function createOfficialStudyMaterial(
   if (input.size <= 0 || input.body.length <= 0) {
     throw new OfficialStudyMaterialError("资料文件不能为空。", 400, "OFFICIAL_MATERIAL_EMPTY_FILE");
   }
+  await assertCategoryExists(input.categoryId);
   const id = crypto.randomUUID();
   const title = buildDefaultTitle(input.fileName);
   const safeFileName = sanitizeFileName(input.fileName);
@@ -125,6 +167,7 @@ export async function createOfficialStudyMaterial(
       data: {
         id,
         createdById: adminId,
+        categoryId: input.categoryId || null,
         title,
         fileType: detected.fileType,
         originalFileName: input.fileName,
@@ -155,6 +198,7 @@ export async function createOfficialStudyMaterial(
       },
       include: {
         course: { select: { id: true, name: true } },
+        scopes: true,
         major: { select: { id: true, name: true } },
         publicSubject: { select: { id: true, name: true } },
         createdBy: { select: { id: true, username: true } }
@@ -176,20 +220,47 @@ export async function updateOfficialStudyMaterial(materialId: string, input: unk
     throw new OfficialStudyMaterialError("资料信息不合法。", 400, "OFFICIAL_MATERIAL_INVALID_INPUT");
   }
   await assertActiveMaterial(materialId);
-  const scope = await resolveOfficialMaterialScope(parsed.data.scopeType || null, parsed.data.scopeId || null);
+  await assertCategoryExists(parsed.data.categoryId);
+  const scopeValues = parsed.data.scopeValues && [...new Set(parsed.data.scopeValues)];
+  const legacyScope = scopeValues === undefined && (parsed.data.scopeType !== undefined || parsed.data.scopeId !== undefined)
+    ? await resolveOfficialMaterialScope(parsed.data.scopeType || null, parsed.data.scopeId || null)
+    : null;
+  const majorIds = scopeValues?.filter((value) => value.startsWith("major:")).map((value) => value.slice(6)) || [];
+  const subjectIds = scopeValues?.filter((value) => value.startsWith("public_subject:")).map((value) => value.slice(15)) || [];
+  if (scopeValues) {
+    const [majorCount, subjectCount] = await Promise.all([
+      prisma.regionMajor.count({ where: { id: { in: majorIds } } }),
+      prisma.regionPublicSubject.count({ where: { id: { in: subjectIds } } })
+    ]);
+    if (majorCount !== majorIds.length || subjectCount !== subjectIds.length) {
+      throw new OfficialStudyMaterialError("所选课程已发生变化，请刷新后重试。", 400, "OFFICIAL_MATERIAL_SCOPE_INVALID");
+    }
+  }
   return prisma.officialStudyMaterial.update({
     where: { id: materialId },
     data: {
       title: parsed.data.title,
       description: parsed.data.description?.trim() || null,
       ...(parsed.data.tag !== undefined ? { tag: parsed.data.tag?.trim() || null } : {}),
-      courseId: null,
-      majorId: scope.majorId,
-      publicSubjectId: scope.publicSubjectId,
+      ...(parsed.data.categoryId !== undefined ? { categoryId: parsed.data.categoryId } : {}),
+      ...(scopeValues ? {
+        courseId: null, majorId: null, publicSubjectId: null,
+        hasScopedCourses: scopeValues.length > 0,
+        scopes: {
+          deleteMany: {},
+          create: [
+            ...majorIds.map((regionMajorId) => ({ regionMajorId })),
+            ...subjectIds.map((regionPublicSubjectId) => ({ regionPublicSubjectId }))
+          ]
+        }
+      } : legacyScope ? {
+        courseId: null, ...legacyScope, hasScopedCourses: false, scopes: { deleteMany: {} }
+      } : {}),
       sortOrder: parsed.data.sortOrder
     },
     include: {
       course: { select: { id: true, name: true } },
+      scopes: true,
       major: { select: { id: true, name: true } },
       publicSubject: { select: { id: true, name: true } },
       createdBy: { select: { id: true, username: true } }
@@ -210,6 +281,7 @@ export async function publishOfficialStudyMaterial(materialId: string) {
     },
     include: {
       course: { select: { id: true, name: true } },
+      scopes: true,
       major: { select: { id: true, name: true } },
       publicSubject: { select: { id: true, name: true } },
       createdBy: { select: { id: true, username: true } }
@@ -224,6 +296,7 @@ export async function unpublishOfficialStudyMaterial(materialId: string) {
     data: { visibility: "offline" },
     include: {
       course: { select: { id: true, name: true } },
+      scopes: true,
       major: { select: { id: true, name: true } },
       publicSubject: { select: { id: true, name: true } },
       createdBy: { select: { id: true, username: true } }

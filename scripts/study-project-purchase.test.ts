@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, mock } from "node:test";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../src/lib/prisma";
-import { accessibleAiStudyProjectWhere, getStudyProjectOffer, publicOfficialMaterialWhere, StudyProjectAccessError } from "../src/lib/study-project-access";
+import { accessibleAiStudyProjectWhere, getStudyProjectOffer, publicOfficialMaterialScope, publicOfficialMaterialWhere, StudyProjectAccessError } from "../src/lib/study-project-access";
 import { purchaseStudyProject, studyProjectPurchaseSchema, StudyProjectPriceChangedError, StudyProjectConfirmationRequiredError } from "../src/lib/study-project-purchase";
 import { InsufficientDiamondBalanceError } from "../src/lib/rewards";
 import { adminProjectPurchasersSchema, listAdminProjectPurchasers } from "../src/lib/admin-study-project-purchases";
@@ -40,6 +40,9 @@ function matches(row: Row, where: Row): boolean {
     if (value && typeof value === "object" && "some" in value) {
       return Array.isArray(row[key]) && (row[key] as Row[]).some((item) => matches(item, (value as { some: Row }).some));
     }
+    if (value && typeof value === "object" && row[key] && typeof row[key] === "object") {
+      return matches(row[key] as Row, value as Row);
+    }
     return row[key] === value;
   });
 }
@@ -70,7 +73,7 @@ function fixture(overrides: Partial<State> = {}, options: { failPurchase?: boole
         canonicalProjectId: resourceId !== draft.canonicalProjectId ? draft.canonicalProjectId : null,
         learningReadyAt: draft.learningReadyAt, tasks: draft.tasks,
         partProjects: !draft.canonicalProjectId || resourceId === draft.canonicalProjectId ? draft.partProjects : [],
-        majorId: draft.majorId, publicSubjectId: draft.publicSubjectId,
+        majorId: draft.majorId, publicSubjectId: draft.publicSubjectId, hasScopedCourses: false,
         purchases: draft.purchases.filter((purchase) => purchase.kind === kind && purchase.userId === "student" && purchase.resourceId === resourceId)
       };
       return matches(row, where) ? row : null;
@@ -335,7 +338,28 @@ test("official scope allows matching major/public subject and denies mismatches"
   const scope = await publicOfficialMaterialWhere("student", {
     studentProfile: { findUnique: async () => ({ majorId: null, publicSubjectId: "subject-a" }) }
   } as never);
-  assert.equal(matches({ visibility: "public", fileStatus: "ready", deletedAt: null, majorId: null, publicSubjectId: "subject-a" }, scope as Row), true);
+  assert.equal(matches({ visibility: "public", fileStatus: "ready", deletedAt: null, hasScopedCourses: false, majorId: null, publicSubjectId: "subject-a" }, scope as Row), true);
+});
+
+test("official multi-course scope requires matching region and major or public subject", () => {
+  const material = {
+    visibility: "public", fileStatus: "ready", deletedAt: null, hasScopedCourses: true,
+    majorId: null, publicSubjectId: null,
+    scopes: [
+      { regionMajor: { regionId: "jiangsu", majorId: "computer" } },
+      { regionMajor: { regionId: "henan", majorId: "education" } },
+      { regionPublicSubject: { regionId: "henan", publicSubjectId: "english" } }
+    ]
+  };
+  const accessible = (regionId: string | null, majorId: string | null, publicSubjectId: string | null) =>
+    matches(material, publicOfficialMaterialScope({ regionId, majorId, publicSubjectId }) as Row);
+  assert.equal(accessible("jiangsu", "computer", null), true);
+  assert.equal(accessible("henan", "education", null), true);
+  assert.equal(accessible("henan", null, "english"), true);
+  assert.equal(accessible("henan", "computer", null), false);
+  assert.equal(accessible("jiangsu", "education", null), false);
+  assert.equal(accessible(null, "computer", null), false);
+  assert.equal(matches({ ...material, scopes: [] }, publicOfficialMaterialScope({ regionId: "henan", majorId: "education", publicSubjectId: null }) as Row), false);
 });
 
 test("AI content filter protects nodes/chat while preserving ownership and free access", () => {

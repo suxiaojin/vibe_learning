@@ -23,6 +23,7 @@ export async function POST(request: Request) {
       fileName: file.name,
       mimeType: file.type || "application/octet-stream",
       size: file.size,
+      categoryId: typeof formData.get("categoryId") === "string" ? String(formData.get("categoryId")).trim() || null : null,
       body
     });
     return Response.json({ ok: true, data: { material } }, { status: 201 });

@@ -17,6 +17,7 @@ import {
 } from "@/lib/admin-ai-study-projects";
 import {
   listAdminOfficialStudyMaterials,
+  listOfficialStudyMaterialCategories,
   listOfficialStudyMaterialScopes
 } from "@/lib/official-study-materials";
 
@@ -74,9 +75,9 @@ export default async function AdminAiStudyProjectsPage({
       visibility: params?.visibility
     })
     : null;
-  const [officialMaterials, materialScopes] = activeTab === "official"
-    ? await Promise.all([listAdminOfficialStudyMaterials(), listOfficialStudyMaterialScopes()])
-    : [[], []];
+  const [officialMaterials, materialScopes, materialCategories] = activeTab === "official"
+    ? await Promise.all([listAdminOfficialStudyMaterials(), listOfficialStudyMaterialScopes(), listOfficialStudyMaterialCategories()])
+    : [[], [], []];
   const filters = aiData?.filters || { keyword: "", status: "", visibility: "" };
   const groups = aiData?.groups || [];
   const stats = aiData?.stats || { filteredCount: 0, activeCount: 0, publicCount: 0, pendingCount: 0 };
@@ -120,7 +121,7 @@ export default async function AdminAiStudyProjectsPage({
       </nav>
 
       {activeTab === "official" ? (
-        <OfficialStudyMaterialPanel initialMaterials={officialMaterials} scopes={materialScopes} purchaseCounts={Object.fromEntries(officialMaterials.map((material) => [material.id, material._count.purchases]))} />
+        <OfficialStudyMaterialPanel initialMaterials={officialMaterials} initialCategories={materialCategories} scopes={materialScopes} purchaseCounts={Object.fromEntries(officialMaterials.map((material) => [material.id, material._count.purchases]))} />
       ) : <>
       <form className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 xl:grid-cols-[minmax(260px,1fr)_150px_150px_auto]" action="/sxjvbcontrol/ai-study-projects">
         <div>

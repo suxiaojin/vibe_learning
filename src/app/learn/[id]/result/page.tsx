@@ -486,10 +486,11 @@ export default async function QuizResultPage({
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link className={themedPrimaryButtonClass} href={`${quizHref}?restart=1&fromSessionId=${currentSession.id}`}>再练一次</Link>
-            {guest && <GuestLoginButton className={`${themedSecondaryButtonClass} min-h-12`} message="登录后可分享到一起上岸">分享到一起上岸</GuestLoginButton>}
+            {guest && <GuestLoginButton className={`${themedSecondaryButtonClass} min-h-12`} message="登录后可分享到一起上岸">一起上岸</GuestLoginButton>}
             {resultShareCard ? (
               <ShareToBuddyButton
                 buttonClassName={`${themedSecondaryButtonClass} min-h-12`}
+                buttonLabel="一起上岸"
                 contentSuggestions={resultShareSuggestions}
                 copyContext={passed ? "quiz_passed" : "quiz_failed"}
                 defaultContent={resultShareContent}
@@ -611,7 +612,7 @@ function HistorySessionCard({
   return (
     <article
       className={cn(
-        "relative min-h-32 rounded-panel border bg-surface p-4 transition hover:-translate-y-0.5 hover:shadow-card",
+        "relative min-h-32 cursor-pointer rounded-panel border bg-surface p-4 transition hover:-translate-y-0.5 hover:shadow-card",
         isCurrent ? "border-[var(--challenge-primary)] ring-1 ring-[var(--challenge-ring)]" : "border-border-soft"
       )}
     >
@@ -622,7 +623,7 @@ function HistorySessionCard({
           {challengeNumber && guest ? <span className="badge bg-sky-50 text-sky-500">关卡 {challengeNumber}</span> : challengeNumber ? (
             <Link
               aria-label={`重做关卡${challengeNumber}`}
-              className="badge bg-sky-50 text-sky-500 transition hover:bg-sky-100 hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
+              className="badge relative z-10 bg-sky-50 text-sky-500 transition hover:bg-sky-100 hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
               href={`/learn/${sectionId}?restart=1&redoSessionId=${session.id}`}
             >
               重做关卡{challengeNumber}
@@ -660,7 +661,7 @@ function HistorySessionCard({
           aria-controls="history-detail"
           aria-expanded={detailsExpanded}
           aria-label={`${detailsExpanded ? "收起" : "查看"} ${formatHistoryDateTime(completedAt)} 的答题详情`}
-          className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-slate-700 transition hover:text-[var(--challenge-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
+          className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-slate-700 transition after:absolute after:inset-0 after:content-[''] hover:text-[var(--challenge-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
           href={detailsHref}
         >
           {detailsExpanded ? "收起详情" : "查看详情"}
