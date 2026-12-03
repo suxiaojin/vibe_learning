@@ -5,6 +5,7 @@ import { StudentPageShell } from "@/components/student-page-shell";
 import { getCurrentUser } from "@/lib/auth";
 import { getGuestLearningPath } from "@/lib/guest-learning";
 import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
+import { isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { prisma } from "@/lib/prisma";
 import { getStudentLearningPath, selectSyllabusPathGroup, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { getSystemSettings } from "@/lib/system-settings";
@@ -12,7 +13,8 @@ import { getSystemSettings } from "@/lib/system-settings";
 export const dynamic = "force-dynamic";
 
 const text = {
-  empty: "\u5f53\u524d\u6ca1\u6709\u5df2\u53d1\u5e03\u7684\u95ef\u5173\u5185\u5bb9\u3002"
+  empty: "\u5f53\u524d\u6ca1\u6709\u5df2\u53d1\u5e03\u7684\u95ef\u5173\u5185\u5bb9\u3002",
+  henanMathEmpty: "请至课程中心学习"
 };
 
 function selectLearningCourse(group: SyllabusPathGroup | null, requestedChapterId?: string) {
@@ -53,6 +55,8 @@ export default async function LearnPage({
 
   if (!user && !guestPath) redirect("/course-center");
   if (pathState && !pathState.completed) redirect("/course-center");
+  const profile = pathState?.profile ?? guestPath?.profile;
+  const isHenanMath = profile?.region && isHenanThreeYearMath(profile.region, profile.major?.name);
   const currentGroup = pathState?.selectedGroup || selectSyllabusPathGroup(guestPath?.groups || [], params?.course);
   const currentCourse = selectLearningCourse(currentGroup, params?.chapter);
   const requestedPointId = currentCourse?.chapters.find((chapter) => chapter.id === params?.chapter)?.sections[0]?.id;
@@ -82,7 +86,7 @@ export default async function LearnPage({
     <LearningPath course={coursePath} guestMode={Boolean(guestPath)} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
   ) : (
     <div className="mx-auto max-w-2xl pb-24">
-      <div className="panel text-slate-600">{text.empty}</div>
+      <div className="panel text-slate-600">{isHenanMath ? text.henanMathEmpty : text.empty}</div>
     </div>
   );
 

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { SiteFooterLinks } from "@/components/site-footer-links";
 import { homepageImageAlts, type HomepageMedia, type HomepageMediaMap, type HomepageText } from "@/lib/homepage-settings";
 import styles from "./marketing-homepage.module.css";
 
@@ -25,10 +26,10 @@ function HomepageArtwork({ media, alt, className, width, height, sizes, priority
   return <Image alt={alt} className={className} src={media.url} width={width} height={height} sizes={sizes} priority={priority} />;
 }
 
-function Brand({ text, footer = false }: { text: string; footer?: boolean }) {
+function Brand({ text }: { text: string }) {
   const breakAt = text.indexOf(" ");
   return (
-    <a className={`${styles.brand} ${footer ? styles.footerBrand : ""}`} href="#top" aria-label={`${text} 首页顶部`}>
+    <a className={styles.brand} href="#top" aria-label={`${text} 首页顶部`}>
       {breakAt < 0 ? <span>{text}</span> : <><span>{text.slice(0, breakAt)}</span>{text.slice(breakAt)}</>}
     </a>
   );
@@ -92,8 +93,6 @@ export function MarketingHomepage({ signedIn, content, media }: MarketingHomepag
         <div className={`${styles.container} ${styles.headerInner}`}>
           <Brand text={content.brand} />
           <nav className={styles.navigation} aria-label="首页导航">
-            <a className={styles.learningNav} href="#learning-path">{content.navLearning}</a>
-            <a className={styles.buddyNav} href="#study-buddy">{content.navBuddy}</a>
             <Link className={styles.headerAction} href={signedIn ? "/learn" : "/login"} prefetch={false}>
               {signedIn ? content.navContinue : content.navLogin}
             </Link>
@@ -192,12 +191,10 @@ export function MarketingHomepage({ signedIn, content, media }: MarketingHomepag
       </main>
 
       <footer className={`${styles.container} ${styles.footer}`}>
-        <Brand text={content.brand} footer />
-        <nav aria-label="网站信息" className={styles.footerLinks}>
-          <Link href="/help" prefetch={false}>{signedIn ? content.footerHelp : content.footerHelpGuest}</Link>
-          <Link href="/user-agreement" prefetch={false}>{content.footerAgreement}</Link>
-          <Link href="/privacy-policy" prefetch={false}>{content.footerPrivacy}</Link>
-        </nav>
+        <SiteFooterLinks
+          agreementLabel={content.footerAgreement}
+          privacyLabel={content.footerPrivacy === "隐私政策" ? undefined : content.footerPrivacy}
+        />
       </footer>
     </div>
   );

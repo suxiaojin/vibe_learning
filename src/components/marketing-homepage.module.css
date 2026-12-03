@@ -89,8 +89,7 @@
   transition: color 160ms ease, background-color 160ms ease;
 }
 
-.navigation > a:hover,
-.footerLinks > a:hover {
+.navigation > a:hover {
   color: var(--home-teal);
 }
 
@@ -327,31 +326,7 @@
 }
 
 .footer {
-  display: flex;
-  min-height: 130px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding-block: 32px;
-}
-
-.footerBrand {
-  font-size: 24px;
-}
-
-.footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  color: var(--home-muted);
-  font-size: 14px;
-}
-
-.footerLinks > a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  border-radius: 4px;
+  padding-block: 24px 12px;
 }
 
 @media (max-width: 1023px) {
@@ -393,10 +368,6 @@
   .navigation {
     gap: 18px;
     font-size: 14px;
-  }
-
-  .navigation .learningNav {
-    display: none;
   }
 
   .navigation .headerAction {
@@ -513,16 +484,6 @@
     width: 180px;
   }
 
-  .footer {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-  }
-
-  .footerLinks {
-    gap: 8px 20px;
-    font-size: 13px;
-  }
 }
 
 @media (max-width: 419px) {
@@ -530,9 +491,6 @@
     font-size: 21px;
   }
 
-  .navigation .buddyNav {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -82,7 +82,7 @@ export function AdminStudentLearningTypography({
           className="mt-3 rounded border border-slate-200 bg-white p-4 text-slate-800"
           style={{ fontFamily: getStudentLearningFontFamilyCss(fontFamily), fontSize: `${getStudentLearningFontSizePixels(fontSize)}px` }}
         >
-          <p className="font-bold">江苏 · 三年制 · 计算机专业</p>
+          <p className="font-bold">江苏 · 专转本-三年制 · 计算机专业</p>
           <p className="mt-2">每天学习一点点，持续练习，逐步掌握新的知识。</p>
         </div>
       </div>

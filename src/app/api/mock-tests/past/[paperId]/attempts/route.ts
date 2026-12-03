@@ -13,8 +13,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pap
   const body = await request.json().catch(() => null);
   const { paperId } = await params;
   if (!body || typeof body.runId !== "string" || !/^[a-f0-9]{32}$/i.test(body.runId) || !body.answers || typeof body.answers !== "object" || Array.isArray(body.answers)) return apiError("Invalid answers.", 400, "INVALID_ANSWERS");
+  const entry = body.entry === "henan_math" ? "henan_math" : undefined;
+  if (entry && body.courseKey !== "major") return apiError("Invalid course.", 400, "INVALID_COURSE");
   const courseKey = normalizeMockTestCourseKey(body.courseKey);
-  const { ownerName, papers } = await getPastExams(user.id, courseKey, paperId);
+  const { ownerName, papers } = await getPastExams(user.id, courseKey, paperId, entry);
   const paper = papers.find((item) => item.id === paperId);
   if (!paper || !ownerName) return apiError("Paper unavailable.", 404, "PAPER_NOT_FOUND");
   const data = paper.questions.flatMap(({ question }) => {

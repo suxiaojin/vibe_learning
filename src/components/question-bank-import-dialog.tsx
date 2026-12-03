@@ -198,7 +198,7 @@ export function QuestionBankImportDialog({ selectedOwner, regions }: Props) {
 
   const activeOwner = selectedOwner;
   const ownerRegions = activeOwner.regions.length > 0 ? activeOwner.regions : regions;
-  const selectedRegionName = useMemo(() => ownerRegions.find((region) => region.id === regionId)?.name || ownerRegions[0]?.name || "江苏三年制", [ownerRegions, regionId]);
+  const selectedRegionName = useMemo(() => ownerRegions.find((region) => region.id === regionId)?.name || ownerRegions[0]?.name || "江苏专转本-三年制", [ownerRegions, regionId]);
   const filteredQuestions = useMemo(() => {
     const questions = parsed?.payload.questions || [];
     return selectedType === "all" ? questions : questions.filter((question) => (question.englishSection ?? question.type) === selectedType);

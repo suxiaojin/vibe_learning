@@ -5,21 +5,23 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { usePastExamPurchase } from "./use-past-exam-purchase";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
+import type { PastExamEntry } from "@/lib/past-exam-purchase";
 
 export type PastExamSummary = { id: string; title: string; diamondPrice: number; purchased: boolean; questionIds: string[] };
 type GuestPastExamSummary = Pick<PastExamSummary, "id" | "title" | "diamondPrice"> & { questionCount: number };
 const actionClass = "inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 disabled:opacity-60";
 const titleClass = "min-w-0 truncate pr-4 text-left font-semibold text-ink hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25";
+const unavailableAction = <span className="text-sm text-slate-500">暂无试题</span>;
 const columns = "grid grid-cols-[minmax(300px,1fr)_150px_260px_124px] items-center px-5";
 
 export function GuestPastExamList({ papers }: { papers: GuestPastExamSummary[] }) {
   return <PastExamTable empty={!papers.length}>
     {papers.map((paper, index) => <PastExamRowFrame
-      action={<GuestLoginButton className={actionClass} message="登录后可开始答题">开始答题</GuestLoginButton>}
+      action={paper.questionCount ? <GuestLoginButton className={actionClass} message="登录后可开始答题">开始答题</GuestLoginButton> : unavailableAction}
       index={index} key={paper.id}
       price={<><Gem aria-hidden="true" className="text-sky-500" size={16} />{paper.diamondPrice}</>}
       questionCount={paper.questionCount}
-      title={<GuestLoginButton className={`${titleClass} w-full`} message="登录后可开始答题" wide>{paper.title}</GuestLoginButton>}
+      title={paper.questionCount ? <GuestLoginButton className={`${titleClass} w-full`} message="登录后可开始答题" wide>{paper.title}</GuestLoginButton> : <span className="truncate pr-4 font-semibold text-ink">{paper.title}</span>}
     />)}
   </PastExamTable>;
 }
@@ -33,7 +35,8 @@ const tones = [
   { fill: "bg-gradient-to-r from-sky-400 to-blue-500", track: "bg-sky-50" }
 ];
 
-export function PastExamList({ courseKey, papers, userId, henanEnglish = false }: { courseKey: string; papers: PastExamSummary[]; userId: string; henanEnglish?: boolean }) {
+export function PastExamList({ courseKey, papers, userId, entry }: { courseKey: string; papers: PastExamSummary[]; userId: string; entry?: PastExamEntry }) {
+  const henanEnglish = entry === "henan_english";
   const [progress, setProgress] = useState<Record<string, { count: number; submitted: boolean }>>({});
   useEffect(() => {
     function refresh() {
@@ -52,20 +55,21 @@ export function PastExamList({ courseKey, papers, userId, henanEnglish = false }
   }, [papers, userId, henanEnglish]);
   return <PastExamTable empty={!papers.length}>
     {papers.map((paper, index) => {
-      return <PastExamRow key={`${paper.id}:${paper.diamondPrice}:${paper.purchased}`} paper={paper} courseKey={courseKey} index={index} progress={progress[paper.id]} henanEnglish={henanEnglish} />;
+      return <PastExamRow key={`${paper.id}:${paper.diamondPrice}:${paper.purchased}`} paper={paper} courseKey={courseKey} index={index} progress={progress[paper.id]} entry={entry} />;
     })}
   </PastExamTable>;
 }
 
-function PastExamRow({ paper, courseKey, index, progress, henanEnglish }: { paper: PastExamSummary; courseKey: string; index: number; progress?: { count: number; submitted: boolean }; henanEnglish: boolean }) {
-  const purchase = usePastExamPurchase(paper, courseKey, henanEnglish);
+function PastExamRow({ paper, courseKey, index, progress, entry }: { paper: PastExamSummary; courseKey: string; index: number; progress?: { count: number; submitted: boolean }; entry?: PastExamEntry }) {
+  const purchase = usePastExamPurchase(paper, courseKey, entry);
+  const hasQuestions = paper.questionIds.length > 0;
   const actionLabel = progress?.submitted ? "查看结果" : progress?.count ? "继续答题" : "开始答题";
   return <>
     <PastExamRowFrame
-      action={<button type="button" disabled={purchase.pending} onClick={purchase.open} className={actionClass}>{purchase.pending ? "处理中" : actionLabel}</button>}
-      index={index} count={progress?.count || 0} questionCount={paper.questionIds.length}
+      action={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={actionClass}>{purchase.pending ? "处理中" : actionLabel}</button> : unavailableAction}
+      index={index} count={hasQuestions ? progress?.count || 0 : undefined} questionCount={paper.questionIds.length}
       price={purchase.offer.purchased ? <span className="text-teal">已购买</span> : <><Gem aria-hidden="true" className="text-sky-500" size={16} />{purchase.offer.diamondPrice}</>}
-      title={<button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}>{paper.title}</button>}
+      title={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}>{paper.title}</button> : <span className="truncate pr-4 font-semibold text-ink">{paper.title}</span>}
     />
     <ProjectPurchaseFeedback {...purchase.dialogProps} />
   </>;

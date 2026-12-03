@@ -63,7 +63,7 @@ export default async function RegionsPage({
           </div>
           <div>
             <label className="label">学制</label>
-            <input className="input rounded-none" name="studySystem" placeholder="三年制" required />
+            <input className="input rounded-none" name="studySystem" placeholder="专转本-三年制" required />
           </div>
           <div>
             <label className="label">区域说明</label>

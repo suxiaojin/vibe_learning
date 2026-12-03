@@ -8,6 +8,7 @@ export function StudentPageShell({
   active,
   children,
   contentClassName,
+  footer,
   hideBuddyCircleUnread = false,
   hideChangelogUnread = false,
   maxWidthClassName = "max-w-6xl"
@@ -15,20 +16,22 @@ export function StudentPageShell({
   active: StudentNavKey;
   children: ReactNode;
   contentClassName?: string;
+  footer?: ReactNode;
   hideBuddyCircleUnread?: boolean;
   hideChangelogUnread?: boolean;
   maxWidthClassName?: string;
 }) {
   return (
-    <main className="min-h-dvh bg-mist text-ink lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+    <main className={cn("min-h-dvh bg-mist text-ink lg:grid lg:grid-cols-[260px_minmax(0,1fr)]", footer ? "flex flex-col" : undefined)}>
       <StudentSidebar
         active={active}
         hideBuddyCircleUnread={hideBuddyCircleUnread}
         hideChangelogUnread={hideChangelogUnread}
       />
 
-      <section className={cn("min-w-0 px-5 py-8 lg:px-8 xl:px-10", contentClassName)}>
+      <section className={cn("min-w-0 px-5 lg:px-8 xl:px-10", footer ? "flex flex-1 flex-col pb-3 pt-8" : "py-8", contentClassName)}>
         <div className={cn("mx-auto w-full", maxWidthClassName)}>{children}</div>
+        {footer ? <footer className="mt-auto pt-6">{footer}</footer> : null}
       </section>
     </main>
   );

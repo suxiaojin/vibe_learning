@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { PastExamOffer } from "@/lib/past-exam-purchase";
+import type { PastExamEntry, PastExamOffer } from "@/lib/past-exam-purchase";
 
-export function usePastExamPurchase(paper: { id: string; title: string; diamondPrice: number; purchased: boolean }, courseKey: string, henanEnglish: boolean) {
+export function usePastExamPurchase(paper: { id: string; title: string; diamondPrice: number; purchased: boolean }, courseKey: string, entry?: PastExamEntry) {
   const router = useRouter();
   const busy = useRef(false);
   const [offer, setOffer] = useState(paper);
@@ -33,7 +33,7 @@ export function usePastExamPurchase(paper: { id: string; title: string; diamondP
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           courseKey,
-          entry: henanEnglish ? "henan_english" : undefined,
+          entry,
           expectedDiamondPrice: offer.diamondPrice,
           confirmed
         })

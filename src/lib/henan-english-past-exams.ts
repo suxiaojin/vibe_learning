@@ -1,12 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-const henanEnglishRegion = { province: "河南", studySystem: "三年制" };
+const henanEnglishRegion = { province: "河南" };
+const henanEnglishStudySystems = ["三年制", "专升本-三年制"];
 const henanEnglishSubjectName = "公共英语";
 
 export function isHenanThreeYearEnglish(region: { province: string; studySystem: string }, subjectName?: string) {
   return region.province === henanEnglishRegion.province &&
-    region.studySystem === henanEnglishRegion.studySystem &&
+    henanEnglishStudySystems.includes(region.studySystem) &&
     subjectName === henanEnglishSubjectName;
 }
 
@@ -14,7 +15,7 @@ export function henanEnglishPastExamScope(userId: string): Prisma.ExamPaperWhere
   return {
     ownerType: "public_subject",
     status: "published",
-    region: { ...henanEnglishRegion, studentProfiles: { some: { userId } } },
+    region: { ...henanEnglishRegion, studySystem: { in: henanEnglishStudySystems }, studentProfiles: { some: { userId } } },
     publicSubject: { name: henanEnglishSubjectName, studentProfiles: { some: { userId } } },
     questions: { some: { question: { status: "published" } } }
   };

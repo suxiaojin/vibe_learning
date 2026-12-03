@@ -18,6 +18,7 @@ import {
   X
 } from "lucide-react";
 import { EmptyState, PageHeader, ProgressBar, SurfaceCard } from "@/components/student-ui";
+import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
 import { cn } from "@/lib/utils";
 
 type RegionOption = {
@@ -105,6 +106,7 @@ export function CourseCenterForm({
   currentProfile,
   overview,
   englishPapers,
+  mathPapers,
   majorIconUrl,
   planConfirmed: initialPlanConfirmed,
   initialDrawerOpen
@@ -117,6 +119,7 @@ export function CourseCenterForm({
   currentProfile: CurrentProfile;
   overview: CourseCenterOverview;
   englishPapers: Array<{ id: string; title: string }> | null;
+  mathPapers: Array<{ id: string; title: string }> | null;
   majorIconUrl: string | null;
   planConfirmed: boolean;
   initialDrawerOpen: boolean;
@@ -329,7 +332,9 @@ export function CourseCenterForm({
         <section className="mt-6 grid gap-5 xl:grid-cols-2">
           {overview.courses.map((course) => (
             course.key === "public_subject" && englishPapers !== null ? (
-              <EnglishPastExamCard key={course.key} papers={englishPapers} />
+              <CoursePastExamCard key={course.key} title="公共英语" badge="公共课" href="/course-center/english-past-exams" papers={englishPapers} />
+            ) : course.key === "major" && mathPapers !== null ? (
+              <CoursePastExamCard key={course.key} title="高等数学" badge="专业课" href={henanMathPastExamHref} papers={mathPapers} />
             ) : (
               <CourseCard key={course.key} course={course} majorIconUrl={course.key === "major" ? majorIconUrl : null} />
             )
@@ -422,7 +427,7 @@ export function CourseCenterForm({
 
                 <div className="rounded-panel border border-teal/20 bg-teal/5 px-5 py-4">
                   <p className="text-xs font-semibold uppercase text-teal">{planConfirmed ? "查看的学习方案（不会保存）" : "即将确定的学习方案"}</p>
-                  <p className="mt-2 font-semibold text-ink">{selectedRegion?.name || selectedRegion?.province || "待选择"} · {selectedRegion?.studySystem || "待选择"}</p>
+                  <p className="mt-2 font-semibold text-ink">{selectedRegion?.province || "待选择"}-{selectedRegion?.studySystem || "待选择"}</p>
                   <p className="mt-1 text-sm font-medium text-slate-600">{selectedPublicSubject?.name || "待选择公共课"} + {selectedMajor?.name || "待选择专业课"}</p>
                 </div>
                 {planConfirmed ? <p className="px-5 text-xs font-medium text-red-600">如需调整学习科目，请<Link className="underline underline-offset-2 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500" href="/me?tab=diamonds">联系管理员</Link></p> : null}
@@ -462,13 +467,15 @@ export function CourseCenterForm({
   );
 }
 
-function EnglishPastExamCard({ papers }: { papers: Array<{ id: string; title: string }> }) {
+function CoursePastExamCard({ title, badge, href, papers }: {
+  title: string; badge: string; href: string; papers: Array<{ id: string; title: string }>;
+}) {
   return (
     <SurfaceCard as="article" className="flex flex-col border-info/15 p-6">
       <div className="flex min-w-0 items-center gap-4">
         <span className="grid size-16 shrink-0 place-items-center rounded-2xl border border-info/15 bg-info-muted text-info"><FileText size={32} /></span>
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-semibold text-ink">公共英语</h2><span className="badge bg-info-muted text-info">公共课</span></div>
+          <div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-semibold text-ink">{title}</h2><span className="badge bg-info-muted text-info">{badge}</span></div>
           <p className="mt-1 text-sm font-medium text-slate-500">历年真题练习</p>
         </div>
       </div>
@@ -479,7 +486,7 @@ function EnglishPastExamCard({ papers }: { papers: Array<{ id: string; title: st
           ))}
         </ul> : <p className="bg-white px-5 py-8 text-sm text-slate-400">暂无已发布的历年真题</p>}
       </div>
-      <Link href="/course-center/english-past-exams" className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-xl border border-teal/40 bg-white px-4 text-base font-semibold text-teal transition hover:border-teal hover:bg-teal/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25">
+      <Link href={href} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-xl border border-teal/40 bg-white px-4 text-base font-semibold text-teal transition hover:border-teal hover:bg-teal/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25">
         查看全部真题 <ChevronRight size={18} />
       </Link>
     </SurfaceCard>

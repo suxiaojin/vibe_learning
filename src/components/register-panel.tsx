@@ -693,7 +693,7 @@ export function RegisterPanel({
               平台使用协议
             </Link>
             和
-            <Link className="ml-1 font-semibold text-[#5d35ff]" href="/privacy-policy">
+            <Link className="ml-1 font-semibold text-[#5d35ff]" href="/privacy-policy" target="_blank" rel="noopener noreferrer">
               隐私政策
             </Link>
           </span>

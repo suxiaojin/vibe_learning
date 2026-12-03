@@ -206,17 +206,23 @@ async function ensureRegion(tx: Prisma.TransactionClient, payload: ImportQuestio
     });
   }
 
+  const regionName = payload.regionName === "江苏三年制" ? "江苏专转本-三年制" : payload.regionName;
+  const legacyRegion = regionName === "江苏专转本-三年制"
+    ? await tx.region.findFirst({ where: { name: "江苏三年制", province: "江苏", studySystem: "三年制" } })
+    : null;
+  if (legacyRegion) return legacyRegion;
+
   return tx.region.upsert({
-    where: { name: payload.regionName },
+    where: { name: regionName },
     update: {
       province: "江苏",
-      studySystem: payload.regionName.replace("江苏", "") || "三年制",
+      studySystem: regionName.replace("江苏", "") || "专转本-三年制",
       status: "active"
     },
     create: {
-      name: payload.regionName,
+      name: regionName,
       province: "江苏",
-      studySystem: payload.regionName.replace("江苏", "") || "三年制",
+      studySystem: regionName.replace("江苏", "") || "专转本-三年制",
       status: "active"
     },
     select: { id: true, name: true, province: true }

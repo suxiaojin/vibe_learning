@@ -3,9 +3,9 @@ import { prisma } from "@/lib/prisma";
 export type QuestionBankOwnerType = "public_subject" | "major";
 
 const defaultRegion = {
-  name: "江苏三年制",
+  name: "江苏专转本-三年制",
   province: "江苏",
-  studySystem: "三年制"
+  studySystem: "专转本-三年制"
 };
 
 const defaultPublicSubjects = [
@@ -35,6 +35,10 @@ const defaultMajors = [
 ].map((name, index) => ({ name, sortOrder: index }));
 
 async function ensureDefaultRegion() {
+  const legacyRegion = await prisma.region.findFirst({
+    where: { name: "江苏三年制", province: "江苏", studySystem: "三年制" }
+  });
+  if (legacyRegion) return legacyRegion;
   return prisma.region.upsert({
     where: { name: defaultRegion.name },
     update: {},

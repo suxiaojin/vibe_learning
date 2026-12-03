@@ -69,7 +69,7 @@ test("Henan English purchase uses the course-center scope and shares the past-ex
   assert.deepEqual(db.where(), { AND: [{
     ownerType: "public_subject",
     status: "published",
-    region: { province: "河南", studySystem: "三年制", studentProfiles: { some: { userId: "student" } } },
+    region: { province: "河南", studySystem: { in: ["三年制", "专升本-三年制"] }, studentProfiles: { some: { userId: "student" } } },
     publicSubject: { name: "公共英语", studentProfiles: { some: { userId: "student" } } },
     questions: { some: { question: { status: "published" } } }
   }, { id: "paper" }] });
@@ -87,6 +87,26 @@ test("missing/false confirmation writes nothing", async () => {
   const db = fixture();
   for (const confirmed of [false, undefined]) await assert.rejects(purchasePastExam("student", "paper", { ...input, confirmed }), (e: unknown) => e instanceof PastExamPurchaseError && e.code === "PAST_EXAM_CONFIRMATION_REQUIRED");
   assert.equal(db.state().balance, 100); assert.equal(db.state().ledger.length, 0);
+});
+
+test("Henan math opens published papers through the course center and shares the existing entitlement", async () => {
+  const db = fixture();
+  const mathInput = pastExamPurchaseSchema.parse({ ...input, entry: "henan_math" });
+  assert.equal(pastExamPurchaseSchema.safeParse({ ...mathInput, courseKey: "public_subject" }).success, false);
+
+  const purchase = await purchasePastExam("student", "paper", mathInput);
+  assert.equal(purchase.offer.href, "/course-center/math-past-exams/paper");
+  assert.deepEqual(db.where(), { AND: [{
+    ownerType: "major",
+    status: "published",
+    region: { province: "河南", studySystem: { in: ["三年制", "专升本-三年制"] }, studentProfiles: { some: { userId: "student" } } },
+    major: { name: "高等数学", studentProfiles: { some: { userId: "student" } } },
+    questions: { some: { question: { status: "published" } } }
+  }, { id: "paper" }] });
+
+  const reopened = await purchasePastExam("student", "paper", { ...mathInput, confirmed: false });
+  assert.equal(reopened.charged, false);
+  assert.equal(db.state().ledger.length, 1);
 });
 test("insufficient balance does not create entitlement or ledger", async () => {
   const db = fixture({ balance: 19 });
@@ -166,6 +186,11 @@ test("detail and answer submission loader requires free access or current user's
   assert.deepEqual(where.AND, [{ OR: [{ diamondPrice: 0 }, { purchases: { some: { userId: "student" } } }] }]);
   assert.equal(where.regionId, "region"); assert.equal(where.majorId, "major");
   assert.equal(where.status, "published"); assert.equal(where.visibleInPastPractice, true);
+  await getPastExams("student", "major", "paper", "henan_math");
+  assert.equal(where.id, "paper");
+  assert.deepEqual(where.AND, [{ OR: [{ diamondPrice: 0 }, { purchases: { some: { userId: "student" } } }] }]);
+  assert.equal(where.visibleInPastPractice, undefined);
+  assert.deepEqual(where.major, { name: "高等数学", studentProfiles: { some: { userId: "student" } } });
   await getPastExams("student", "major");
   assert.equal(where.AND, undefined);
   } finally {

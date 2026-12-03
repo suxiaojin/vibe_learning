@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
 import { CourseCenterForm, type CourseCenterOverview } from "@/components/course-center-form";
+import { SiteFooterLinks } from "@/components/site-footer-links";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { getCurrentUser } from "@/lib/auth";
 import { getFoundationOptions } from "@/lib/foundation";
 import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
 import { getGuestLearningPath, getGuestPlanSelection } from "@/lib/guest-learning";
+import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
+import { henanMathPastExamScope, isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { prisma } from "@/lib/prisma";
 import { readStudentReturnTo, readTrialSelection } from "@/lib/trial-course-selection";
@@ -37,7 +40,7 @@ export default async function CourseCenterPage({ searchParams }: {
   }
 
   const majorIcon = profile?.majorId
-    ? await prisma.major.findUnique({ where: { id: profile.majorId }, select: { courseCenterIconKey: true } })
+    ? await prisma.major.findUnique({ where: { id: profile.majorId }, select: { name: true, courseCenterIconKey: true } })
     : null;
   const majorIconUrl = profile?.majorId && majorIcon?.courseCenterIconKey
     ? `/api/course-center/major-icons/${encodeURIComponent(profile.majorId)}?v=${encodeURIComponent(majorIcon.courseCenterIconKey)}`
@@ -56,7 +59,7 @@ export default async function CourseCenterPage({ searchParams }: {
       }
     : null;
   const overview = buildCourseCenterOverview(learningPath?.groups || guestPath?.groups || []);
-  const isHenanEnglish = profile?.region?.province === "河南" && profile.region.studySystem === "三年制" && profile.publicSubject?.name === "公共英语";
+  const isHenanEnglish = profile?.region && isHenanThreeYearEnglish(profile.region, profile.publicSubject?.name);
   const englishPapers = isHenanEnglish ? await prisma.examPaper.findMany({
     where: {
       regionId: profile.regionId!,
@@ -69,15 +72,30 @@ export default async function CourseCenterPage({ searchParams }: {
     select: { id: true, title: true }
   }) : null;
 
+  const isHenanMath = profile?.region && profile.regionId && profile.majorId &&
+    isHenanThreeYearMath(profile.region, majorIcon?.name);
+  const mathPapers = isHenanMath ? await prisma.examPaper.findMany({
+    where: henanMathPastExamScope({ regionId: profile.regionId!, majorId: profile.majorId! }),
+    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    take: 3,
+    select: { id: true, title: true }
+  }) : null;
+
   if (isHenanEnglish && !overview.courses.some((course) => course.key === "public_subject")) {
     overview.courses.unshift({
       key: "public_subject", title: profile.publicSubject?.name || "公共英语", publishedCourseCount: 0,
       chapterCount: 0, sectionCount: 0, progressPercent: 0, currentSection: null, upcomingSections: []
     });
   }
+  if (mathPapers !== null && !overview.courses.some((course) => course.key === "major")) {
+    overview.courses.push({
+      key: "major", title: "高等数学", publishedCourseCount: 0,
+      chapterCount: 0, sectionCount: 0, progressPercent: 0, currentSection: null, upcomingSections: []
+    });
+  }
 
   return (
-    <StudentPageShell active="course-center" maxWidthClassName="max-w-[1280px]">
+    <StudentPageShell active="course-center" maxWidthClassName="max-w-[1280px]" footer={<SiteFooterLinks />}>
       <CourseCenterForm
         guestMode={!user}
         returnTo={returnTo}
@@ -87,6 +105,7 @@ export default async function CourseCenterPage({ searchParams }: {
         currentProfile={currentProfile}
         overview={overview}
         englishPapers={englishPapers}
+        mathPapers={mathPapers}
         majorIconUrl={majorIconUrl}
         planConfirmed={Boolean(planState?.foundationPlanConfirmedAt || (guestPlan?.regionId && guestPlan.majorId && guestPlan.publicSubjectId))}
         initialDrawerOpen={user ? !learningPath?.completed && !planState?.foundationPlanConfirmedAt : !guestPlan?.publicSubjectId}

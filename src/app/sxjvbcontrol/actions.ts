@@ -20,6 +20,7 @@ import { normalizeAdminModuleHref } from "@/lib/admin-modules";
 import { deleteStudentAccountByAdmin, StudentDeletionError } from "@/lib/admin-student-deletion";
 import { getDiamondRuleDefinition, maxDiamondRuleAmount } from "@/lib/diamond-rules";
 import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
+import { henanMathPastExamHref, isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
 import { buildQuestionBankKnowledgeCopyMapping } from "@/lib/question-bank-copy";
@@ -2425,7 +2426,8 @@ export async function updateQuestionBankPaper(formData: FormData) {
     select: {
       regionId: true, updatedAt: true, copiedFromRegionId: true, isCrossRegionCopy: true, year: true,
       region: { select: { province: true, studySystem: true } },
-      publicSubject: { select: { name: true } }
+      publicSubject: { select: { name: true } },
+      major: { select: { name: true } }
     }
   });
   const regionId = String(formData.get("regionId") || paper.regionId);
@@ -2433,11 +2435,16 @@ export async function updateQuestionBankPaper(formData: FormData) {
     where: { id: regionId },
     select: { province: true, studySystem: true }
   });
-  const subjectName = ownerType === "public_subject" ? paper.publicSubject?.name : undefined;
-  const canSetLocalPrice = isHenanThreeYearEnglish(paper.region, subjectName) && isHenanThreeYearEnglish(region, subjectName);
+  const englishExam = ownerType === "public_subject" &&
+    isHenanThreeYearEnglish(paper.region, paper.publicSubject?.name) &&
+    isHenanThreeYearEnglish(region, paper.publicSubject?.name);
+  const mathExam = ownerType === "major" &&
+    isHenanThreeYearMath(paper.region, paper.major?.name) &&
+    isHenanThreeYearMath(region, paper.major?.name);
+  const localExamHref = englishExam ? "/course-center/english-past-exams" : mathExam ? henanMathPastExamHref : null;
   let diamondPrice: number | undefined;
   if (formData.has("diamondPrice")) {
-    if (!paper.isCrossRegionCopy && !canSetLocalPrice) {
+    if (!paper.isCrossRegionCopy && !localExamHref) {
       throw new Error("当前题库不支持设置钻石数。");
     }
     const rawDiamondPrice = String(formData.get("diamondPrice") ?? "").trim();
@@ -2464,8 +2471,8 @@ export async function updateQuestionBankPaper(formData: FormData) {
   revalidatePath("/sxjvbcontrol/question-banks");
   revalidatePath("/mock-tests/special");
   const otherView = paper.copiedFromRegionId != null && paper.copiedFromRegionId !== regionId ? "&view=other" : "";
-  if (canSetLocalPrice) {
-    revalidatePath("/course-center/english-past-exams");
+  if (localExamHref) {
+    revalidatePath(localExamHref);
     const scope = new URLSearchParams({ province: region.province, examType: region.studySystem });
     redirect(questionBankPath(ownerType, ownerId) + "&" + scope.toString() + otherView);
   }

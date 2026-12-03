@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpToLine, BookOpenCheck, ChevronDown, ChevronLeft, ChevronUp } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { PastExamQuestionActions } from "./past-exam-question-actions";
+import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
 import { RichTextContent } from "@/components/rich-text-content";
 import { pastExamStorageKey } from "@/app/mock-tests/special/past-exam-list";
 import { getQuestionBankTypeLabel, type QuestionBankQuestionTypeConfig } from "@/lib/question-bank-types";
@@ -34,7 +35,7 @@ function newRunId() {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, englishExam }: { userId: string; courseKey: string; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> } }) {
+export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, englishExam, henanMath = false }: { userId: string; courseKey: string; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> }; henanMath?: boolean }) {
   const key = pastExamStorageKey(userId, paperId, Boolean(englishExam));
   const signature = useMemo(() => questions.map((q) => q.id).join("|"), [questions]);
   const [answers, setAnswers] = useState<Answers>({});
@@ -59,12 +60,12 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     }
     const groups: Array<{ type: string; label: string; indices: number[] }> = [];
     questions.forEach((question, index) => {
-      const previous = groups.at(-1);
-      if (previous?.type === question.type) previous.indices.push(index);
+      const group = henanMath ? groups.find(({ type }) => type === question.type) : groups.at(-1);
+      if (group?.type === question.type) group.indices.push(index);
       else groups.push({ type: question.type, label: getQuestionBankTypeLabel(question.type, questionTypes), indices: [index] });
     });
     return groups;
-  }, [englishExam, questions, questionTypes]);
+  }, [englishExam, henanMath, questions, questionTypes]);
   const count = questions.filter((q) => (answers[q.id] || []).some((v) => v.trim())).length;
   const submitted = Object.keys(results).length > 0;
   const showResult = submitted && !answerView;
@@ -187,10 +188,10 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
       const response = await fetch(`${endpoint}/${encodeURIComponent(paperId)}/attempts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ courseKey, runId, answers: frozen })
+        body: JSON.stringify({ courseKey, runId, answers: frozen, entry: henanMath ? "henan_math" : undefined })
       });
       const payload = await response.json();
-      if (englishExam && [400, 404, 422].includes(response.status)) {
+      if ((englishExam || henanMath) && [400, 404, 422].includes(response.status)) {
         setPendingAnswers(null);
         setSubmitError(payload.error?.message || "答卷未提交，请检查后重试。");
         return;
@@ -210,11 +211,11 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
   return <main className="min-h-screen bg-slate-100 px-6 py-6 text-ink">
     <div className="mx-auto max-w-[1440px]">
       <header className="rounded-2xl bg-white px-8 pt-6">
-        <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={englishExam?.backHref ?? `/mock-tests/special?course=${courseKey}&tab=past`}><ChevronLeft size={20} aria-hidden="true" />返回</Link>
+        <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>
         <h1 className="pb-6 pt-3 text-center text-2xl font-bold">{showResult ? "【历年真题-试题解析】" : ""}{title}</h1>
       </header>
       <nav aria-label="题型导航" className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-7 overflow-x-auto rounded-b-2xl border-b border-slate-100 bg-white px-8">{groups.map((group, i) => <a key={i} href={`#group-${i}`} aria-current={activeGroupIndex === i ? "location" : undefined} onClick={() => setActiveGroupIndex(i)} className={`whitespace-nowrap border-b-2 px-1 py-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 ${activeGroupIndex === i ? "border-teal text-teal" : "border-transparent text-slate-600 hover:border-teal hover:text-teal"}`}>{group.label}</a>)}</nav>
-      <div className={`mt-6 grid items-start gap-6 ${englishExam ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]" : "grid-cols-[minmax(0,1fr)_300px]"}`}>
+      <div className={`mt-6 grid items-start gap-6 ${englishExam || henanMath ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]" : "grid-cols-[minmax(0,1fr)_300px]"}`}>
         <div className="min-w-0 space-y-5">{groups.map((group, groupIndex) => {
           const section = questions[group.indices[0]]?.section;
           const separateMaterials = Boolean(englishExam && section && ["reading", "cloze", "judgment"].includes(section));
@@ -252,10 +253,11 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
                 </div>
                 {reference?.analysis && <div className="mt-2 whitespace-pre-wrap break-words">解析：{reference.analysis}</div>}
               </> : <>
-                <PastExamQuestionActions
+                {!henanMath && <PastExamQuestionActions
                   question={q} options={options} selected={selected} status={status}
                   index={index} total={questions.length} title={title} paperId={paperId} courseKey={courseKey} typeLabel={group.label}
-                />
+                />}
+                {henanMath && status === "submitted" && <p className="font-semibold text-slate-600">已提交，请对照参考答案</p>}
                 <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2"><div>参考答案：<RichTextContent className="text-teal" inline value={(Array.isArray(q.answer) ? q.answer : q.answer == null ? [] : [q.answer]).map(String).join("、") || "暂无"} zoomable /></div><div>你的回答：<RichTextContent className={answerColor} inline value={selectedText || "未作答"} zoomable /></div></div>
                 {q.showAnalysis && q.analysis && <div className="mt-2">解析：<RichTextContent value={q.analysis} zoomable /></div>}
               </>}
@@ -347,7 +349,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
           </div>)}
           {englishExam && !group.indices.length && <p className="px-6 py-6 text-sm text-slate-500">本卷暂无此题型。</p>}
         </section>; })}</div>
-        <aside className={`top-20 space-y-5 ${englishExam ? "lg:sticky" : "sticky"}`}><div className="rounded-2xl bg-white p-6"><div className="flex justify-between font-semibold"><span>当前所做试题</span><span>{count}/{questions.length}</span></div><div className="mt-3 h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal" style={{ width: `${count / questions.length * 100}%` }} /></div></div>
+        <aside className={`top-20 space-y-5 ${englishExam || henanMath ? "lg:sticky" : "sticky"}`}><div className="rounded-2xl bg-white p-6"><div className="flex justify-between font-semibold"><span>当前所做试题</span><span>{count}/{questions.length}</span></div><div className="mt-3 h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal" style={{ width: `${count / questions.length * 100}%` }} /></div></div>
           <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-white">
             <div className="flex items-center justify-between bg-gradient-to-b from-emerald-50 to-white px-5 py-5">
               <h2 className="flex items-center gap-2 text-lg font-semibold"><BookOpenCheck aria-hidden="true" className="text-teal" size={22} />答题卡</h2>
@@ -361,7 +363,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
               {pendingAnswers && !submitted && <p role="status" className="mt-4 text-sm text-slate-500">上次提交状态尚未确认，请重试提交。</p>}
               {submitError && <p role="alert" className="mt-3 text-sm text-red-500">{submitError}</p>}
               {!submitted && <button className="mt-4 w-full rounded-lg bg-red-500 px-4 py-3 font-semibold text-white disabled:opacity-60" disabled={!ready || submitting} onClick={submitExam} type="button">{submitting ? "提交中…" : pendingAnswers ? "重试提交" : "提交"}</button>}
-              {!englishExam && !submitted && <button className="mt-3 w-full rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50" disabled={!ready || selectedQuestionIndex === null} onClick={() => { if (selectedQuestionIndex === null) return; const question = questions[selectedQuestionIndex]; setRevealedAnswers((current) => ({ ...current, [question.id]: true })); document.getElementById(`question-${selectedQuestionIndex}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} type="button">答案</button>}
+              {!englishExam && !henanMath && !submitted && <button className="mt-3 w-full rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50" disabled={!ready || selectedQuestionIndex === null} onClick={() => { if (selectedQuestionIndex === null) return; const question = questions[selectedQuestionIndex]; setRevealedAnswers((current) => ({ ...current, [question.id]: true })); document.getElementById(`question-${selectedQuestionIndex}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} type="button">答案</button>}
               {submitted && <button className="mt-3 block w-full rounded-lg bg-slate-100 px-4 py-3 text-center font-semibold text-slate-500 hover:bg-slate-200" onClick={() => changeView(showResult ? "answer" : "result")} type="button">{showResult ? "返回" : "查看解析"}</button>}
             </div>}
           </div>

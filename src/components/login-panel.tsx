@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BookOpenCheck, Eye, EyeOff, Gift, GraduationCap, Lock, Mail, Sparkles, Trophy, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import { SiteFooterLinks } from "@/components/site-footer-links";
 import type { PublicSystemSettings } from "@/lib/system-settings";
 import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
@@ -143,11 +144,11 @@ function AgreementLine({
         <input className="size-4 rounded border-slate-300 accent-[#6d35ff]" name="agreement" type="checkbox" required {...controlledProps} />
         <span>
           阅读并同意
-          <Link className="mx-1 font-semibold text-[#5d35ff]" href="/user-agreement">
+          <Link className="mx-1 font-semibold text-[#5d35ff]" href="/user-agreement" target="_blank" rel="noopener noreferrer">
             用户协议
           </Link>
           与
-          <Link className="ml-1 font-semibold text-[#5d35ff]" href="/privacy-policy">
+          <Link className="ml-1 font-semibold text-[#5d35ff]" href="/privacy-policy" target="_blank" rel="noopener noreferrer">
             隐私政策
           </Link>
         </span>
@@ -418,6 +419,9 @@ export function LoginPanel({
           </form>
         )}
       </div>
+      <footer className="px-4 pb-3">
+        <SiteFooterLinks />
+      </footer>
     </div>
   );
 }

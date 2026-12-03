@@ -46,7 +46,7 @@ export default async function EnglishPastExamsPage() {
           <PastExamList
             userId={user.id}
             courseKey="public_subject"
-            henanEnglish
+            entry="henan_english"
             papers={papers.map((paper) => ({
               id: paper.id,
               title: paper.title,

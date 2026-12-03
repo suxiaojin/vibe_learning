@@ -6,8 +6,8 @@ import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { SurfaceCard } from "@/components/student-ui";
 import { getFeedFilterOptions, type FeedFilterMajor, type FeedFilterRegion } from "@/lib/buddy-feed-filter-options";
 
-const filterButtonClass = "primary-button min-h-11 w-full rounded-xl text-sm";
-const resetButtonClass = "secondary-button min-h-11 rounded-xl px-4 text-sm";
+const filterButtonClass = "primary-button h-11 w-full rounded-xl text-sm";
+const resetButtonClass = "secondary-button h-11 w-full rounded-xl px-4 text-sm";
 const filterFieldClass = "input min-h-11 rounded-xl text-sm";
 
 export function BuddyFeedFilters({ guest = false, majors, params, regions, scope, sort }: {
@@ -55,9 +55,9 @@ export function BuddyFeedFilters({ guest = false, majors, params, regions, scope
             全部{label}<ChevronDown size={16} aria-hidden="true" />
           </GuestLoginButton>
         </div>)}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="grid grid-cols-2 gap-2 pt-1">
           <div className="flex-1"><GuestLoginButton className={filterButtonClass} message="登录后可筛选动态" wide>筛选</GuestLoginButton></div>
-          <GuestLoginButton className={resetButtonClass} message="登录后可调整筛选条件">重置</GuestLoginButton>
+          <GuestLoginButton wide className={resetButtonClass} message="登录后可调整筛选条件">重置</GuestLoginButton>
         </div>
       </div> : <form className="space-y-3" method="get" onSubmit={() => saveFilters({ province, studySystem, majorId })}>
         <input name="tab" type="hidden" value={scope} />
@@ -77,7 +77,7 @@ export function BuddyFeedFilters({ guest = false, majors, params, regions, scope
             <option value="">全部专业</option>{options.majors.map((major) => <option key={major.id} value={major.id}>{major.name}</option>)}
           </select>
         </label>
-        <div className="flex gap-2 pt-1"><button className={filterButtonClass} type="submit">筛选</button><a className={resetButtonClass} href={`/buddy-circle?tab=${scope}&province=&studySystem=&majorId=`} onClick={() => saveFilters({ province: "", studySystem: "", majorId: "" })}>重置</a></div>
+        <div className="grid grid-cols-2 gap-2 pt-1"><button className={filterButtonClass} type="submit">筛选</button><a className={resetButtonClass} href={`/buddy-circle?tab=${scope}&province=&studySystem=&majorId=`} onClick={() => saveFilters({ province: "", studySystem: "", majorId: "" })}>重置</a></div>
       </form>}
     </SurfaceCard>
   );

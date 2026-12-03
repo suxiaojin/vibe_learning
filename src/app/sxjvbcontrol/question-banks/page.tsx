@@ -23,6 +23,7 @@ import { requireAdmin } from "@/lib/auth";
 import { ensureDefaultQuestionBankCatalog, type QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { buildAiReferenceKnowledgeTree } from "@/lib/question-bank-ai-reference";
 import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
+import { isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { prisma } from "@/lib/prisma";
 import { maxProjectDiamondPrice } from "@/lib/project-diamond-price";
 import { cn } from "@/lib/utils";
@@ -248,8 +249,12 @@ export default async function QuestionBanksPage({
     );
   }
 
-  const showLocalPricing = !otherBanks && selectedOwner.type === "public_subject" &&
-    isHenanThreeYearEnglish({ province: selectedProvince, studySystem: selectedExamType }, selectedOwner.name);
+  const selectedRegion = { province: selectedProvince, studySystem: selectedExamType };
+  const showLocalPricing = !otherBanks && (
+    selectedOwner.type === "public_subject"
+      ? isHenanThreeYearEnglish(selectedRegion, selectedOwner.name)
+      : isHenanThreeYearMath(selectedRegion, majors.find(({ id }) => id === selectedOwner.id)?.name)
+  );
   const showPricing = otherBanks || showLocalPricing;
   const columnCount = showPricing ? 8 : 6;
 
@@ -330,6 +335,9 @@ export default async function QuestionBanksPage({
     ...(selectedOwner.type === "public_subject" ? { publicSubjectId: selectedOwner.id } : { majorId: selectedOwner.id })
   };
   const totalPapers = await prisma.examPaper.count({ where: paperWhere });
+  const otherBankCount = otherBanks
+    ? totalPapers
+    : await prisma.examPaper.count({ where: { ...paperWhere, isCrossRegionCopy: true } });
   const totalPages = Math.max(1, Math.ceil(totalPapers / pageSize));
   const requestedPage = Math.max(1, Number(params?.page || 1) || 1);
   const currentPage = Math.min(requestedPage, totalPages);
@@ -485,11 +493,16 @@ export default async function QuestionBanksPage({
                 knowledgeTreesByRegion={aiReferenceKnowledgeTreesByRegion}
               />
               <Link
-                aria-label={otherBanks ? "返回本区域题库" : "查看其它题库"}
+                aria-label={`${otherBanks ? "返回本区域题库" : "查看其它题库"}，其它题库共 ${otherBankCount} 个`}
                 className="grid min-h-12 justify-items-center gap-1 text-xs font-medium text-[#071b38]"
                 href={ownerHref(selectedOwner, 1, selectedProvince, selectedExamType, !otherBanks)}
               >
-                <LibraryBig aria-hidden="true" className="text-[#0872b9]" size={28} strokeWidth={2.2} />
+                <span className="relative grid size-8 place-items-center">
+                  <LibraryBig aria-hidden="true" className="text-[#0872b9]" size={28} strokeWidth={2.2} />
+                  <span aria-hidden="true" className="absolute -right-3 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#ef4444] px-1 text-[10px] font-bold leading-4 text-white">
+                    {otherBankCount}
+                  </span>
+                </span>
                 其它题库
               </Link>
               <Link

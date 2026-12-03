@@ -4,14 +4,20 @@ import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
 import { getBeijingDate, InsufficientDiamondBalanceError } from "@/lib/rewards";
 import { henanEnglishPastExamScope } from "@/lib/henan-english-past-exams";
+import { henanMathPastExamHref, playableHenanMathPastExamScope } from "@/lib/henan-math-past-exams";
 
 type Db = Pick<Prisma.TransactionClient, "studentProfile" | "examPaper">;
+const pastExamEntrySchema = z.enum(["henan_english", "henan_math"]);
+export type PastExamEntry = z.infer<typeof pastExamEntrySchema>;
+
 export const pastExamPurchaseSchema = z.object({
   courseKey: z.enum(["major", "public_subject"]),
-  entry: z.literal("henan_english").optional(),
+  entry: pastExamEntrySchema.optional(),
   expectedDiamondPrice: projectDiamondPriceSchema,
   confirmed: z.boolean().optional()
-}).strict().refine((input) => !input.entry || input.courseKey === "public_subject");
+}).strict().refine(({ entry, courseKey }) =>
+  !entry || (entry === "henan_english" ? courseKey === "public_subject" : courseKey === "major")
+);
 
 export async function pastExamScope(userId: string, courseKey: "major" | "public_subject", db: Db = prisma): Promise<Prisma.ExamPaperWhereInput> {
   const profile = await db.studentProfile.findUnique({ where: { userId }, select: { regionId: true, majorId: true, publicSubjectId: true } });
@@ -30,10 +36,10 @@ export function publishedPastExamScope(
   };
 }
 
-export async function getPastExamOffer(userId: string, courseKey: "major" | "public_subject", paperId: string, db: Db = prisma, entry?: "henan_english") {
+export async function getPastExamOffer(userId: string, courseKey: "major" | "public_subject", paperId: string, db: Db = prisma, entry?: PastExamEntry) {
   const scope = entry === "henan_english"
     ? henanEnglishPastExamScope(userId)
-    : await pastExamScope(userId, courseKey, db);
+    : entry === "henan_math" ? playableHenanMathPastExamScope(userId) : await pastExamScope(userId, courseKey, db);
   const paper = await db.examPaper.findFirst({
     where: { AND: [scope, { id: paperId }] },
     select: { id: true, title: true, diamondPrice: true, purchases: { where: { userId }, select: { id: true }, take: 1 } }
@@ -43,7 +49,7 @@ export async function getPastExamOffer(userId: string, courseKey: "major" | "pub
   const id = encodeURIComponent(paper.id);
   const href = entry === "henan_english"
     ? `/course-center/english-past-exams/${id}`
-    : `/mock-tests/special/past/${id}?course=${courseKey}`;
+    : entry === "henan_math" ? `${henanMathPastExamHref}/${id}` : `/mock-tests/special/past/${id}?course=${courseKey}`;
   return { id: paper.id, title: paper.title, diamondPrice: paper.diamondPrice, purchased, requiresPurchase: paper.diamondPrice > 0 && !purchased, href };
 }
 export type PastExamOffer = Awaited<ReturnType<typeof getPastExamOffer>>;
