@@ -5,11 +5,12 @@ import { BookOpenText, Gem, Loader2, ShoppingCart, X } from "lucide-react";
 import { DiamondInsufficientMessage } from "@/components/diamond-insufficient-message";
 import { isDiamondInsufficientMessage } from "@/lib/diamond-insufficient";
 
-export function ProjectPurchaseFeedback({ error, onClose, confirmation, pending = false }: {
+export function ProjectPurchaseFeedback({ error, onClose, confirmation, pending = false, pendingLabel = "购买中" }: {
   error: string;
   onClose: () => void;
   confirmation?: { title: string; diamondPrice: number; onConfirm: () => void };
   pending?: boolean;
+  pendingLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -70,8 +71,8 @@ export function ProjectPurchaseFeedback({ error, onClose, confirmation, pending 
         <div className="grid grid-cols-2 gap-3 border-t border-[#dce1e1] bg-[#f7f9f9] px-5 py-4">
           <button className="min-h-11 rounded-lg border border-[#afc5c3] bg-white px-3 text-sm font-semibold text-[#006b61] hover:bg-[#edf5f4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-50" disabled={pending} onClick={() => ref.current?.close()} type="button">取消</button>
           <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#006b61] bg-[#006b61] px-3 text-sm font-semibold text-white hover:bg-[#005b53] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-60" disabled={pending} onClick={confirmation.onConfirm} type="button">
-            {pending ? <Loader2 aria-hidden className="animate-spin" size={18} /> : <ShoppingCart aria-hidden size={18} />}
-            {pending ? "购买中" : "确认购买"}
+            {pending ? <Loader2 aria-hidden className="shrink-0 motion-safe:animate-spin" size={18} /> : <ShoppingCart aria-hidden size={18} />}
+            {pending ? pendingLabel : "确认购买"}
           </button>
         </div>
       ) : null}

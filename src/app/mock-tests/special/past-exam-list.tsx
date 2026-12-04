@@ -1,6 +1,6 @@
 "use client";
 
-import { Gem } from "lucide-react";
+import { Gem, Loader2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { usePastExamPurchase } from "./use-past-exam-purchase";
@@ -66,7 +66,12 @@ function PastExamRow({ paper, courseKey, index, progress, entry }: { paper: Past
   const actionLabel = progress?.submitted ? "查看结果" : progress?.count ? "继续答题" : "开始答题";
   return <>
     <PastExamRowFrame
-      action={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={actionClass}>{purchase.pending ? "处理中" : actionLabel}</button> : unavailableAction}
+      action={hasQuestions ? (
+        <button type="button" aria-busy={purchase.pending} disabled={purchase.pending} onClick={purchase.open} className={`${actionClass} gap-1.5 whitespace-nowrap`}>
+          {purchase.pending && <Loader2 aria-hidden className="shrink-0 motion-safe:animate-spin" size={16} />}
+          {purchase.pending ? "打开中…" : actionLabel}
+        </button>
+      ) : unavailableAction}
       index={index} count={hasQuestions ? progress?.count || 0 : undefined} questionCount={paper.questionIds.length}
       price={purchase.offer.purchased ? <span className="text-teal">已购买</span> : <><Gem aria-hidden="true" className="text-sky-500" size={16} />{purchase.offer.diamondPrice}</>}
       title={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}>{paper.title}</button> : <span className="truncate pr-4 font-semibold text-ink">{paper.title}</span>}

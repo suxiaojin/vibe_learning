@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PastExamEntry, PastExamOffer } from "@/lib/past-exam-purchase";
 
@@ -10,7 +10,17 @@ export function usePastExamPurchase(paper: { id: string; title: string; diamondP
   const [offer, setOffer] = useState(paper);
   const [confirmation, setConfirmation] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "request" | "opening">("idle");
+  const [navigationPending, startNavigation] = useTransition();
+  const pending = phase !== "idle";
+
+  useEffect(() => {
+    if (phase !== "opening" || navigationPending) return;
+    // A successful navigation removes this row. If it stays mounted, allow another attempt.
+    busy.current = false;
+    setConfirmation(false);
+    setPhase("idle");
+  }, [phase, navigationPending]);
 
   function open() {
     if (busy.current) return;
@@ -26,7 +36,7 @@ export function usePastExamPurchase(paper: { id: string; title: string; diamondP
   async function submit(confirmed: boolean) {
     if (busy.current) return;
     busy.current = true;
-    setPending(true);
+    setPhase("request");
     setError("");
     try {
       const response = await fetch(`/api/mock-tests/past/${encodeURIComponent(paper.id)}/purchase`, {
@@ -46,15 +56,20 @@ export function usePastExamPurchase(paper: { id: string; title: string; diamondP
       }
       if (!response.ok || !payload?.ok || !next) throw new Error(payload?.error?.message || "题库打开失败，请稍后重试。");
       setOffer(next);
-      setConfirmation(false);
-      router.push(next.href);
-      router.refresh();
+      setPhase("opening");
+      startNavigation(() => {
+        router.push(next.href);
+        if (next.purchased && !offer.purchased) router.refresh();
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "题库打开失败，请稍后重试。");
-    } finally { busy.current = false; setPending(false); }
+      busy.current = false;
+      setPhase("idle");
+    }
   }
   return { open, offer, pending, dialogProps: {
     error, pending, onClose: close,
+    pendingLabel: phase === "opening" ? "正在打开题库…" : "购买中…",
     confirmation: confirmation ? { title: offer.title, diamondPrice: offer.diamondPrice, onConfirm: () => { void submit(true); } } : undefined
   } };
 }
