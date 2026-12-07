@@ -850,6 +850,7 @@ export async function streamAiStudyBuddy(
   const answer = await streamQwen(context.messages, onChunk, {
     moduleKey: "ai_study_chat",
     enableServerFailover: true,
+    requireStreamCompletion: true,
     signal: options.signal,
     temperature: 0.35,
     timeoutMs: 60_000

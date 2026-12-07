@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AiStudyError, getAiStudyNodeDetail } from "@/lib/ai-study";
 import { getAiServerConfigsForModule } from "@/lib/ai-server-settings";
-import { askQwen, type ChatMessage } from "@/lib/qwen";
+import { askQwenDetailed, type ChatMessage } from "@/lib/qwen";
 
 const suggestionResponseSchema = z.object({
   question: z.string()
@@ -48,7 +48,7 @@ export async function generateAiStudyChatSuggestions(
   ].filter(Boolean).join("\n\n");
   // Reserve two consecutive configured models before either request starts.
   const servers = await getAiServerConfigsForModule("ai_study_chat_suggestions", 2);
-  const answers = await Promise.all([0, 1].map((index) => {
+  const answers = await Promise.all([0, 1].map(async (index) => {
     const messages: ChatMessage[] = [
       {
         role: "system",
@@ -64,13 +64,20 @@ export async function generateAiStudyChatSuggestions(
       },
       { role: "user", content: `${context}\n\n请返回 {"question":"具体问题？"}。` }
     ];
-    return askQwen(messages, {
-      serverConfig: servers[index % servers.length],
+    const primary = servers[index % servers.length];
+    const backup = servers[(index + (servers.length >= 3 ? 2 : 1)) % servers.length];
+    const response = await askQwenDetailed(messages, {
+      serverConfigs: primary.id === backup.id ? [primary] : [primary, backup],
       signal,
       temperature: 0.55,
-      timeoutMs: 60_000,
+      timeoutMs: primary.id === backup.id ? 60_000 : 40_000,
       maxCompletionTokens: 220,
       enableThinking: false,
+      validateResponse: ({ content, finishReason }) => {
+        if (finishReason === "length" || !parseSuggestion(content)) {
+          throw new Error("推荐问题输出不完整或未通过校验。");
+        }
+      },
       jsonSchema: {
         name: "ai_study_chat_suggestion",
         schema: {
@@ -81,6 +88,7 @@ export async function generateAiStudyChatSuggestions(
         }
       }
     });
+    return response.content;
   }));
 
   return parseAiStudyChatSuggestions(answers);
@@ -90,26 +98,24 @@ export function parseAiStudyChatSuggestions(answers: readonly string[]): string[
   if (answers.length !== 2) {
     return [];
   }
-  const questions: string[] = [];
-  for (const answer of answers) {
-    let value: unknown;
-    try {
-      value = JSON.parse(answer);
-    } catch {
-      return [];
-    }
-    const parsed = suggestionResponseSchema.safeParse(value);
-    if (!parsed.success) {
-      return [];
-    }
-    questions.push(parsed.data.question.replace(/^\s*(?:\d+[.、]|[-•])\s*/, "").trim());
+  const first = parseSuggestion(answers[0]);
+  const second = parseSuggestion(answers[1]);
+  return first && second && first !== second ? [first, second] : [];
+}
+
+function parseSuggestion(answer: string): string | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(answer);
+  } catch {
+    return null;
   }
-  if (questions.some((question) => question.length < 8 || question.length > 80 || !/[？?]$/.test(question)
-    || /原文依据|来源片段|第\s*\d+(?:\s*[—-]\s*\d+)?\s*页|这个知识点|本知识点|该知识点|核心原理是什么|举个具体例子/.test(question))
-    || questions[0] === questions[1]) {
-    return [];
-  }
-  return questions;
+  const parsed = suggestionResponseSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const question = parsed.data.question.replace(/^\s*(?:\d+[.、]|[-•])\s*/, "").trim();
+  return question.length < 8 || question.length > 80 || !/[？?]$/.test(question)
+    || /原文依据|来源片段|第\s*\d+(?:\s*[—-]\s*\d+)?\s*页|这个知识点|本知识点|该知识点|核心原理是什么|举个具体例子/.test(question)
+    ? null : question;
 }
 
 function compact(value: string, length: number) {

@@ -68,30 +68,19 @@ export async function POST(request: Request, context: RouteContext) {
 
       return createTextStream(async (push) => {
         let rawAnswer = "";
-        let promptVersionId: string | null = null;
-        try {
-          const result = await streamAiStudyBuddy(
-            user.id,
-            projectId,
-            chatRequest,
-            async (chunk) => {
-              rawAnswer += chunk;
-              await push(chunk);
-            },
-            {
-              signal: request.signal,
-              onPromptVersionResolved: (resolvedPromptVersionId) => {
-                promptVersionId = resolvedPromptVersionId;
-              }
-            }
-          );
-          rawAnswer = result.answer || rawAnswer;
-          promptVersionId = result.promptVersionId;
-        } finally {
-          const answer = sanitizeAiStudyBuddyAnswer(rawAnswer);
-          if (answer) {
-            await createAiStudyChatMessage(user.id, projectId, chatRequest.nodeId, "assistant", answer, promptVersionId, null, question.id);
-          }
+        const result = await streamAiStudyBuddy(
+          user.id,
+          projectId,
+          chatRequest,
+          async (chunk) => {
+            rawAnswer += chunk;
+            await push(chunk);
+          },
+          { signal: request.signal }
+        );
+        const answer = result.answer || sanitizeAiStudyBuddyAnswer(rawAnswer);
+        if (answer) {
+          await createAiStudyChatMessage(user.id, projectId, chatRequest.nodeId, "assistant", answer, result.promptVersionId, null, question.id);
         }
       });
     }

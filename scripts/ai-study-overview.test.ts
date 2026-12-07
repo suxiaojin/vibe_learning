@@ -58,4 +58,7 @@ assert.equal(chooseAiStudyOverviewServer(servers, running, 2)?.id, "c");
 assert.equal(chooseAiStudyOverviewServer(servers.slice(0, 2), running, 2), null);
 assert.equal(chooseAiStudyOverviewServer(servers, [...running, { assignedAiServerId: "c", node: { depth: 2 } }], 2), null);
 assert.equal(chooseAiStudyOverviewServer(servers, [{ assignedAiServerId: null, node: { depth: 1 } }], 2), null);
+assert.equal(chooseAiStudyOverviewServer(servers, [], 2, "a")?.id, "b");
+assert.equal(chooseAiStudyOverviewServer(servers, running, 2, "c"), null);
+assert.equal(chooseAiStudyOverviewServer(servers.slice(0, 1), [], 2, "a")?.id, "a");
 console.log("ai-study-overview tests passed");

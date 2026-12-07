@@ -20,12 +20,18 @@ export function getAiStudyOverviewMaxAttempts(depth: AiStudyOverviewDepth) {
 export function chooseAiStudyOverviewServer(
   serverConfigs: ActiveAiServerConfig[],
   running: { assignedAiServerId: string | null; node: { depth: number } }[],
-  depth: AiStudyOverviewDepth
+  depth: AiStudyOverviewDepth,
+  previousServerId?: string | null
 ) {
   if (running.filter((item) => item.node.depth === depth).length >= Math.min(capacity, serverConfigs.length)) return null;
   // A job claimed by an earlier worker version has no assignment; wait for it to finish.
   if (running.some((item) => !item.assignedAiServerId)) return null;
   const occupied = new Set(running.map((item) => item.assignedAiServerId));
+  const previousIndex = serverConfigs.findIndex((config) => config.id === previousServerId);
+  if (previousIndex >= 0 && serverConfigs.length > 1) {
+    const alternatives = [...serverConfigs.slice(previousIndex + 1), ...serverConfigs.slice(0, previousIndex)];
+    return alternatives.find((config) => !occupied.has(config.id)) || null;
+  }
   return serverConfigs.find((config) => !occupied.has(config.id)) || null;
 }
 
@@ -103,13 +109,25 @@ export async function runAiStudyOverviewJobCycle(depth: AiStudyOverviewDepth = 1
       where: { status: "running", leaseExpiresAt: { gte: now } },
       select: { assignedAiServerId: true, node: { select: { depth: true } } }
     });
-    const serverConfig = chooseAiStudyOverviewServer(serverConfigs, running, depth);
-    if (!serverConfig) return null;
+    const firstFree = chooseAiStudyOverviewServer(serverConfigs, running, depth);
+    if (!firstFree) return null;
+    // When the only free server is the one a retry must avoid, let fresh or
+    // otherwise eligible jobs use it. The retry stays queued for an alternative.
+    const blockedPreviousId = serverConfigs.length > 1 && !chooseAiStudyOverviewServer(serverConfigs, running, depth, firstFree.id)
+      ? firstFree.id
+      : null;
     const pending = await tx.aiStudyOverviewJob.findFirst({
-      where: { status: "pending", nextAttemptAt: { lte: now }, node: { depth }, project: { deletedAt: null, status: { not: "archived" } } },
+      where: {
+        status: "pending", nextAttemptAt: { lte: now }, node: { depth }, project: { deletedAt: null, status: { not: "archived" } },
+        ...(blockedPreviousId ? { OR: [
+          { attempts: 0 }, { assignedAiServerId: null }, { assignedAiServerId: { not: blockedPreviousId } }
+        ] } : {})
+      },
       orderBy: [{ priority: "desc" }, { createdAt: "asc" }, { id: "asc" }]
     });
     if (!pending) return null;
+    const serverConfig = chooseAiStudyOverviewServer(serverConfigs, running, depth, pending.attempts > 0 ? pending.assignedAiServerId : null);
+    if (!serverConfig) return null;
     const job = await tx.aiStudyOverviewJob.update({
       where: { id: pending.id },
       data: {

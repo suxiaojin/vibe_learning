@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { AiStudyCardJob } from "@prisma/client";
 import { prisma } from "./prisma";
 import { askQwenDetailed } from "./qwen";
+import { getAiServerConfigsForModule } from "./ai-server-settings";
 import { downloadAiStudyObject } from "./ai-study-storage";
 import { chapterProtocol, type ChapterCurriculum } from "./ai-study-chapter-curriculum";
 import { chapterCardMessages, chapterCardSchema, parseChapterCard } from "./ai-study-chapter-card";
@@ -57,7 +58,8 @@ export async function runCardJobCycle(){
 }
 
 async function runCardJob(job:AiStudyCardJob){
-  let phase:CardFailureKind="storage", heartbeatFailed=false;
+  const attempt = { phase: "storage" as CardFailureKind };
+  let heartbeatFailed=false;
   let heartbeatPromise:Promise<unknown>|undefined;
   const timer=setInterval(()=>{
     if(heartbeatPromise)return;
@@ -71,12 +73,29 @@ async function runCardJob(job:AiStudyCardJob){
     if(!topic||manifest.protocol!==job.protocol)throw new Error("卡片来源与任务版本不一致。");
     const project=await prisma.aiStudyProject.findUniqueOrThrow({where:{id:job.projectId},select:{title:true,deletedAt:true}});
     if(project.deletedAt)throw new Error("项目已删除。");
-    phase="transport";
-    const response=await askQwenDetailed(chapterCardMessages(project.title,topic,manifest.units,job.errorMessage??undefined),{moduleKey:"ai_study_detail",temperature:0.2,timeoutMs:cardTimeoutMs,maxCompletionTokens:cardMaxTokens,enableThinking:false,jsonSchema:{name:"study_concept_card",schema:chapterCardSchema}});
-    phase="content";
-    if(response.finishReason==="length")throw new Error("讲解输出截断，请简洁完整回答。");
-    const result=parseChapterCard(response.content,topic,manifest.units);
-    phase="storage";
+    attempt.phase="transport";
+    const servers = (await getAiServerConfigsForModule("ai_study_detail")).slice(0, 2);
+    const messages = chapterCardMessages(project.title, topic, manifest.units, job.errorMessage ?? undefined);
+    const generateCard = async () => {
+      for (const [index, serverConfig] of servers.entries()) {
+        try {
+          attempt.phase = "transport";
+          const response = await askQwenDetailed(messages, {
+            serverConfig, temperature: 0.2, timeoutMs: cardTimeoutMs, maxCompletionTokens: cardMaxTokens,
+            enableThinking: false, jsonSchema: { name: "study_concept_card", schema: chapterCardSchema }
+          });
+          attempt.phase = "content";
+          if (response.finishReason === "length") throw new Error("讲解输出截断，请简洁完整回答。");
+          return { response, result: parseChapterCard(response.content, topic, manifest.units) };
+        } catch (error) {
+          if (heartbeatFailed || index + 1 === servers.length) throw error;
+          console.info("Study card will try a backup AI server.", { serverId: serverConfig.id, phase: attempt.phase });
+        }
+      }
+      throw new Error("没有可用的 AI 详解服务器。");
+    };
+    const { response, result } = await generateCard();
+    attempt.phase="storage";
     if(heartbeatFailed)throw new Error("卡片任务租约失效，禁止旧进程保存结果。");
     await prisma.$transaction(async tx=>{
       // Fence an expired owner even if it finishes after a replacement worker.
@@ -85,6 +104,7 @@ async function runCardJob(job:AiStudyCardJob){
       if(!await tx.aiStudyCard.findFirst({where:{nodeId:job.nodeId}}))await tx.aiStudyCard.create({data:{...result.card,nodeId:job.nodeId,projectId:job.projectId,modelName:response.serverConfig.model,promptVersion:`${job.protocol};concept-card-v1`,reviewStatus:"unreviewed"}});
     });
   }catch(error){
+    const { phase } = attempt;
     const message=(error instanceof Error?error.message:String(error)).slice(0,1500);
     const policy=retryCardPolicy(job.attempts,phase),family=phase==="content"?(/数字|数值|单位/.test(message)?"content_numeric":/JSON|json|截断/.test(message)?"content_json":"content_other"):phase;
     const owned=await prisma.aiStudyCardJob.updateMany({where:{id:job.id,status:"running",leaseToken:job.leaseToken},data:{status:policy.status,leaseToken:null,leaseExpiresAt:null,nextAttemptAt:new Date(Date.now()+policy.delayMs),errorKind:family,errorMessage:message}});

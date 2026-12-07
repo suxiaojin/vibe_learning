@@ -30,6 +30,8 @@ export type AskQwenOptions = {
   serverConfig?: ActiveAiServerConfig;
   serverConfigs?: readonly ActiveAiServerConfig[];
   enableServerFailover?: boolean;
+  validateResponse?: (result: AskQwenResult) => void;
+  requireStreamCompletion?: boolean;
   onServerResolved?: (serverConfig: ActiveAiServerConfig) => void;
 };
 
@@ -64,6 +66,7 @@ export async function askQwenDetailed(messages: ChatMessage[], options: AskQwenO
     }
     try {
       const result = await askServerDetailed(messages, serverConfig, options);
+      options.validateResponse?.(result);
       options.onServerResolved?.(serverConfig);
       return result;
     } catch (error) {
@@ -95,7 +98,7 @@ export async function streamQwen(
       const answer = await streamServer(
         messages,
         async (chunk) => {
-          emitted = true;
+          if (chunk.trim()) emitted = true;
           await onChunk(chunk);
         },
         serverConfig,
@@ -248,17 +251,19 @@ async function streamServer(
     const decoder = new TextDecoder();
     let buffer = "";
     let answer = "";
+    let completed = false;
 
     const consumeLine = async (rawLine: string) => {
       const line = rawLine.trim();
-      if (!line || line === "data: [DONE]" || !line.startsWith("data:")) {
-        return;
-      }
+      if (!line.startsWith("data:")) return;
       const payload = line.slice(5).trim();
-      if (!payload) {
+      if (payload === "[DONE]") {
+        completed = true;
         return;
       }
-      const chunk = parseOpenAiStreamChunk(payload);
+      if (!payload) return;
+      const { content: chunk, finished } = parseOpenAiStreamChunk(payload);
+      if (finished) completed = true;
       if (chunk) {
         answer += chunk;
         await onChunk(chunk);
@@ -284,6 +289,9 @@ async function streamServer(
     const normalizedAnswer = answer.trim();
     if (!normalizedAnswer) {
       throw new Error("AI API returned an empty response.");
+    }
+    if (options.requireStreamCompletion && !completed) {
+      throw new Error("AI response stream ended before completion.");
     }
     return normalizedAnswer;
   } catch (error) {
@@ -364,12 +372,14 @@ function parseOpenAiStreamChunk(payload: string) {
   try {
     const data = JSON.parse(payload) as {
       choices?: Array<{
+        finish_reason?: string | null;
         delta?: { content?: string };
         message?: { content?: string };
       }>;
     };
-    return data.choices?.[0]?.delta?.content || data.choices?.[0]?.message?.content || "";
+    const choice = data.choices?.[0];
+    return { content: choice?.delta?.content || choice?.message?.content || "", finished: Boolean(choice?.finish_reason) };
   } catch {
-    return "";
+    return { content: "", finished: false };
   }
 }
