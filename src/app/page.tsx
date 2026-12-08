@@ -7,6 +7,6 @@ export default async function HomePage({
   searchParams?: Promise<{ intro?: string }>;
 }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
-  if (params?.intro === "1") redirect("/about");
+  if (params?.intro === "1") redirect("/index");
   redirect(user ? "/learn" : "/course-center");
 }

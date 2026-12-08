@@ -8,11 +8,13 @@ type SettingsSection = { key: string; label: string };
 export function AdminSettingsSectionLayout({
   children,
   sections,
-  initialSection
+  initialSection,
+  title = "管理员配置"
 }: {
   children: ReactNode;
   sections: SettingsSection[];
   initialSection?: string;
+  title?: string;
 }) {
   const defaultSection = sections.find((section) => section.key === initialSection)?.key || sections[0]?.key || "";
   const [activeKey, setActiveKey] = useState(defaultSection);
@@ -20,10 +22,10 @@ export function AdminSettingsSectionLayout({
 
   return (
     <section className="border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <h2 className="text-lg font-black text-ink">管理员配置</h2>
+      <h2 className="text-lg font-black text-ink">{title}</h2>
       <p className="mt-1 text-sm text-slate-500">选择左侧栏目查看和修改配置，各项设置分别保存。</p>
       <div className="mt-5 grid items-start gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
-        <nav aria-label="管理员配置栏目" className="flex overflow-x-auto border-b border-slate-200 md:block md:border-b-0 md:border-r">
+        <nav aria-label={`${title}栏目`} className="flex overflow-x-auto border-b border-slate-200 md:block md:border-b-0 md:border-r">
           {sections.map((section) => (
             <button
               key={section.key}

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { homepageImageSlots, type HomepageImageSlot } from "@/lib/homepage-settings";
 import { parseHomepageMediaRange } from "@/lib/homepage-media";
 import { prisma } from "@/lib/prisma";
+import { isIndexUploadSlot } from "@/lib/index-homepage-config";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,8 @@ type RouteContext = { params: Promise<{ slot: string }> };
 
 async function serveMedia(request: NextRequest, { params }: RouteContext, headOnly: boolean) {
   const { slot } = await params;
-  if (!homepageImageSlots.includes(slot as HomepageImageSlot)) {
+  const isLegacySlot = homepageImageSlots.includes(slot as HomepageImageSlot);
+  if (!isLegacySlot && !isIndexUploadSlot(slot)) {
     return new NextResponse(null, { status: 404 });
   }
 
@@ -21,6 +23,7 @@ async function serveMedia(request: NextRequest, { params }: RouteContext, headOn
       FROM "homepage_images" WHERE "slot" = ${slot}
     `;
     if (!media) {
+      if (!isLegacySlot) return new NextResponse(null, { status: 404 });
       const response = NextResponse.redirect(new URL(`/images/homepage/${slot}.webp`, request.url));
       response.headers.set("Cache-Control", "no-store");
       return response;

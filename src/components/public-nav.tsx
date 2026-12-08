@@ -10,6 +10,8 @@ const hiddenNavPrefixes = [
   "/register",
   "/forgot-password",
   "/about",
+  "/index",
+  "/homepage",
   "/course-center",
   "/learn",
   "/mock-tests/special",

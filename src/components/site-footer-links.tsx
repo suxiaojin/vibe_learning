@@ -14,8 +14,8 @@ export function SiteFooterLinks({
       <a className={linkClassName} href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
         苏ICP备18028390号-1
       </a>
-      <Link className={linkClassName} href="/about" prefetch={false} target="_blank" rel="noopener noreferrer">
-        关于我们
+      <Link className={linkClassName} href="/index" prefetch={false} target="_blank" rel="noopener noreferrer">
+        网站首页
       </Link>
       <Link className={linkClassName} href="/user-agreement" prefetch={false} target="_blank" rel="noopener noreferrer">
         {agreementLabel}

@@ -19,7 +19,8 @@ import {
   updateStudentLearningTypographySettings
 } from "@/app/sxjvbcontrol/actions";
 import { AdminAgreementSettings } from "@/components/admin-agreement-settings";
-import { AdminHomepageSettings } from "@/components/admin-homepage-settings";
+import { getHomepagePastExamCatalog, listIndexPastExamGroups } from "@/app/_homepage/homepage-past-exam-data";
+import { AdminIndexHomepageSettings } from "@/components/admin-index-homepage-settings";
 import { AdminSettingsSectionLayout } from "@/components/admin-settings-section-layout";
 import { AdminDiamondRuleSettings } from "@/components/admin-diamond-rule-settings";
 import { AdminLearningPathThemeSettings } from "@/components/admin-learning-path-theme-settings";
@@ -35,7 +36,7 @@ import { prisma } from "@/lib/prisma";
 import { isShareCopyContext, shareCopyContextLabels } from "@/lib/share-copy";
 import { studyBuddyHeroEffectOptions } from "@/lib/study-buddy-title-effects";
 import { getSystemSettings } from "@/lib/system-settings";
-import { getHomepageMedia, getHomepageText } from "@/lib/homepage-settings";
+import { getIndexConfig, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
 import { parseSocialFollowRecommendationRules } from "@/lib/social-follow-recommendations";
 import { cn } from "@/lib/utils";
 import parserVersionRegistry from "@/lib/question-pdf-parser-versions.json";
@@ -55,6 +56,7 @@ const tabs: Array<{ key: SettingsTab; label: string }> = [
 ];
 
 const noticeText: Record<string, string> = {
+  "index-settings-saved": "首页配置已保存，刷新 /index 后可查看。",
   saved: "系统设置已保存。",
   "homepage-text-saved": "首页文字已保存。",
   "homepage-image-saved": "首页图片已保存。",
@@ -78,6 +80,7 @@ const noticeText: Record<string, string> = {
 };
 
 const errorText: Record<string, string> = {
+  "index-settings-invalid": "请检查这一栏的必填内容、轮播时间和选择项。题库、项目或图片状态变化时，请刷新后重新选择。",
   "homepage-text-invalid": "请检查首页文字：每项均需填写，普通文字最多 80 字，说明文字最多 240 字。",
   "homepage-image-required": "请选择要上传的首页图片。",
   "homepage-image-invalid": "请上传有效的 PNG、JPG 或 WebP 图片。",
@@ -176,8 +179,7 @@ export default async function AdminSettingsPage({
     notice?: string;
     error?: string;
     tab?: string;
-    openGroup?: string;
-    openImage?: string;
+    homeSection?: string;
     promptProfileId?: string;
     promptVersionId?: string;
     promptQuery?: string;
@@ -198,9 +200,9 @@ export default async function AdminSettingsPage({
   }
   const activeTab = resolveTab(params?.tab);
   const parserVersions = activeTab === "question-parser" ? await parserVersionStatuses() : [];
-  const [homepageText, homepageImages] = activeTab === "homepage"
-    ? await Promise.all([getHomepageText(), getHomepageMedia()])
-    : [null, null];
+  const homepageConfig = activeTab === "homepage"
+    ? await Promise.all([getIndexConfig(), listIndexCourseRegions(), getHomepagePastExamCatalog(), listIndexBuddyProjects()])
+    : null;
   const changelogs = activeTab === "agreements" ? await prisma.changelogEntry.findMany({
     orderBy: [{ releaseDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
   }) : [];
@@ -383,8 +385,15 @@ export default async function AdminSettingsPage({
 
       </form> : null}
 
-      {activeTab === "homepage" && homepageText && homepageImages ? (
-        <AdminHomepageSettings content={homepageText} media={homepageImages} openGroup={params?.openGroup} openImage={params?.openImage} />
+      {homepageConfig ? (
+        <AdminIndexHomepageSettings
+          key={`${params?.homeSection ?? ""}:${JSON.stringify(homepageConfig[0])}`}
+          config={homepageConfig[0]}
+          regions={homepageConfig[1]}
+          papers={listIndexPastExamGroups(homepageConfig[2])}
+          projects={homepageConfig[3]}
+          initialSection={params?.homeSection}
+        />
       ) : null}
 
       {activeTab === "agreements" ? <AdminAgreementSettings contents={{
