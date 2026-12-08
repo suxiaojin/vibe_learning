@@ -71,7 +71,7 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
         images.push({ slot, alt: field(form, `alt-${row}`) });
       }
       const carousel = { seconds: field(form, "seconds"), images };
-      return section === "community" ? { ...carousel, subtitle: subtitle(form) } : carousel;
+      return section === "community" ? { ...carousel, title: field(form, "title"), subtitle: subtitle(form) } : carousel;
     }
     case "courses": {
       const items = list(form, "courseRow").flatMap((row) => {
@@ -88,7 +88,7 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
         const iconSlot = uploaded || (form.has(`resetCourseIcon-${card.slot}`) ? "" : undefined);
         cards.push({ ...card, iconSlot });
       }
-      return { subtitle: subtitle(form), cards };
+      return { title: field(form, "title"), subtitle: subtitle(form), cards };
     }
     case "papers": {
       const paperIds = list(form, "papers");
@@ -99,16 +99,21 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
         ));
         if (paperIds.some((id) => !available.has(id))) throw new InvalidIndexSetting();
       }
-      return { subtitle: subtitle(form), paperIds };
+      return { title: field(form, "title"), subtitle: subtitle(form), paperIds };
     }
     case "buddy": {
       const selected = list(form, "buddy");
       const available = new Set((await listIndexBuddyProjects(selected)).map(({ key }) => key));
       if (selected.some((key) => !available.has(key))) throw new InvalidIndexSetting();
-      return { subtitle: subtitle(form), projectKeys: selected };
+      return { title: field(form, "title"), subtitle: subtitle(form), projectKeys: selected };
     }
-    case "policies":
-      return { subtitle: subtitle(form) };
+    case "policies": {
+      const featuredArticleId = field(form, "featuredArticleId");
+      if (featuredArticleId && !await prisma.policyPublication.findFirst({
+        where: { articleId: featuredArticleId, isPublished: true }, select: { articleId: true }
+      })) throw new InvalidIndexSetting();
+      return { title: field(form, "title"), subtitle: subtitle(form), featuredArticleId };
+    }
     case "footer": {
       const newWechat = await uploadImage(form, "wechatFile", "wechat", uploads);
       const newLogo = await uploadImage(form, "logoFile", "logo", uploads);

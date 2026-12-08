@@ -420,7 +420,7 @@ function buildGroups(
   return groups;
 }
 
-async function getPublishedStudentCourses(profile: { regionId: string; publicSubjectId: string | null; majorId: string }) {
+async function getPublishedStudentCourses(profile: { regionId: string; publicSubjectId: string | null; majorId: string | null }) {
   const courses = await prisma.learningCourse.findMany({
     where: studentCourseWhere(profile),
     select: {
@@ -522,7 +522,7 @@ export function selectSyllabusPathGroup(groups: SyllabusPathGroup[], requestedCo
 }
 
 export async function getGuestLearningGroups(
-  profile: { regionId: string; majorId: string; major: { name: string }; publicSubjectId: string | null; publicSubject: { name: string } | null },
+  profile: { regionId: string; majorId: string | null; major: { name: string } | null; publicSubjectId: string | null; publicSubject: { name: string } | null },
   progress: Map<string, SyllabusProgressRecord>,
   knowledgeMap = false
 ) {
@@ -548,7 +548,7 @@ export async function getStudentCourseSyllabusOutline(userId: string, courseId: 
 }
 
 export async function getCourseSyllabusOutline(
-  profile: { regionId: string; publicSubjectId: string | null; majorId: string },
+  profile: { regionId: string; publicSubjectId: string | null; majorId: string | null },
   courseId: string
 ): Promise<SyllabusCourseOutline | null> {
   const courses = await getPublishedStudentCourses(profile);

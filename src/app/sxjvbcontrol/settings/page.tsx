@@ -21,6 +21,7 @@ import {
 import { AdminAgreementSettings } from "@/components/admin-agreement-settings";
 import { getHomepagePastExamCatalog, listIndexPastExamGroups } from "@/app/_homepage/homepage-past-exam-data";
 import { AdminIndexHomepageSettings } from "@/components/admin-index-homepage-settings";
+import { listPolicyFeatureOptions, listPolicyOptions } from "@/lib/policy-articles";
 import { AdminSettingsSectionLayout } from "@/components/admin-settings-section-layout";
 import { AdminDiamondRuleSettings } from "@/components/admin-diamond-rule-settings";
 import { AdminLearningPathThemeSettings } from "@/components/admin-learning-path-theme-settings";
@@ -57,6 +58,8 @@ const tabs: Array<{ key: SettingsTab; label: string }> = [
 
 const noticeText: Record<string, string> = {
   "index-settings-saved": "首页配置已保存，刷新 /index 后可查看。",
+  "policy-option-saved": "政策资讯选项已保存。",
+  "policy-option-removed": "选项已从可选列表移除，已有文章保留原标签。",
   saved: "系统设置已保存。",
   "homepage-text-saved": "首页文字已保存。",
   "homepage-image-saved": "首页图片已保存。",
@@ -81,6 +84,8 @@ const noticeText: Record<string, string> = {
 
 const errorText: Record<string, string> = {
   "index-settings-invalid": "请检查这一栏的必填内容、轮播时间和选择项。题库、项目或图片状态变化时，请刷新后重新选择。",
+  "policy-option-invalid": "请选择有效的选项，并填写 1 至 60 字的名称。",
+  "policy-option-duplicate": "已有同名选项，请使用其他名称。",
   "homepage-text-invalid": "请检查首页文字：每项均需填写，普通文字最多 80 字，说明文字最多 240 字。",
   "homepage-image-required": "请选择要上传的首页图片。",
   "homepage-image-invalid": "请上传有效的 PNG、JPG 或 WebP 图片。",
@@ -201,7 +206,7 @@ export default async function AdminSettingsPage({
   const activeTab = resolveTab(params?.tab);
   const parserVersions = activeTab === "question-parser" ? await parserVersionStatuses() : [];
   const homepageConfig = activeTab === "homepage"
-    ? await Promise.all([getIndexConfig(), listIndexCourseRegions(), getHomepagePastExamCatalog(), listIndexBuddyProjects()])
+    ? await Promise.all([getIndexConfig(), listIndexCourseRegions(), getHomepagePastExamCatalog(), listIndexBuddyProjects(), listPolicyFeatureOptions(), listPolicyOptions()])
     : null;
   const changelogs = activeTab === "agreements" ? await prisma.changelogEntry.findMany({
     orderBy: [{ releaseDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
@@ -392,6 +397,8 @@ export default async function AdminSettingsPage({
           regions={homepageConfig[1]}
           papers={listIndexPastExamGroups(homepageConfig[2])}
           projects={homepageConfig[3]}
+          policyOptions={homepageConfig[4]}
+          policyTaxonomy={homepageConfig[5]}
           initialSection={params?.homeSection}
         />
       ) : null}

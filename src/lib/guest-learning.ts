@@ -1,11 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import type { GuestChallengeQuiz, GuestLearningSession, Prisma } from "@prisma/client";
 import { cache } from "react";
 import { summarizeChallengeScore } from "@/lib/challenge-score";
 import { getFoundationOptions, FoundationSelectionError } from "@/lib/foundation";
 import { publicQuestionHtml } from "@/lib/guest-question-html";
-import { guestLearningCookie, guestLearningCookieOptions, guestLearningLifetimeSeconds, isGuestLearningToken } from "@/lib/guest-session-cookie";
+import { guestChallengeQuotaCookie, guestLearningCookie, guestLearningCookieOptions, guestLearningLifetimeSeconds, isGuestLearningToken } from "@/lib/guest-session-cookie";
+import { readCoursePreview } from "@/lib/course-preview";
 import { answersEqual } from "@/lib/learning";
 import { normalizeQuestionOptions } from "@/lib/mock-tests";
 import { prisma } from "@/lib/prisma";
@@ -30,9 +31,25 @@ type GuestAttempt = {
 type GuestChallenge = NonNullable<Awaited<ReturnType<typeof getSyllabusChallengeQuestions>>>;
 type ChallengeQuestion = GuestChallenge["questions"][number];
 
-export async function readGuestSessionId() {
-  const token = (await cookies()).get(guestLearningCookie)?.value;
+const previewCookiePrefix = "vl_course_preview_";
+
+function previewCookieName(key: string) {
+  return previewCookiePrefix + createHash("sha256").update(key).digest("hex").slice(0, 24);
+}
+
+export async function readGuestSessionId(preview?: string | null) {
+  if (preview && !readCoursePreview(preview)) return null;
+  const token = (await cookies()).get(preview ? previewCookieName(preview) : guestLearningCookie)?.value;
   return isGuestLearningToken(token) ? hashToken(token) : null;
+}
+
+export async function readGuestPreviewSessionIds() {
+  return [...new Set((await cookies()).getAll().filter(({ name, value }) => name.startsWith(previewCookiePrefix) && isGuestLearningToken(value)).map(({ value }) => hashToken(value)))];
+}
+
+export async function clearGuestPreviewCookies() {
+  const jar = await cookies();
+  for (const { name } of jar.getAll()) if (name.startsWith(previewCookiePrefix)) jar.delete(name);
 }
 
 export async function clearGuestLearningCookie() {
@@ -125,12 +142,35 @@ export async function startGuestLearning(selection: TrialCourseSelection) {
   const existing = await prisma.guestLearningSession.updateMany({
     where: {
       id: sessionId,
-      expiresAt: { gt: now },
-      OR: [{ regionId: null }, { majorId: null }, { publicSubjectId: null }]
+      expiresAt: { gt: now }
     },
     data
   });
-  return existing.count > 0 ? "saved" as const : "confirmed" as const;
+  return existing.count > 0 ? "saved" as const : "unavailable" as const;
+}
+
+export async function startCoursePreview(key: string) {
+  const selected = readCoursePreview(key);
+  if (!selected) return false;
+  const options = await loadGuestFoundationOptions(selected.regionId);
+  if (!options || !(selected.kind === "major" ? options.majors : options.publicSubjects).some(({ id }) => id === selected.ownerId)) return false;
+  const regionId = selected.regionId;
+  const majorId = selected.kind === "major" ? selected.ownerId : null;
+  const publicSubjectId = selected.kind === "public" ? selected.ownerId : null;
+  const currentId = await readGuestSessionId(key);
+  const current = currentId && await prisma.guestLearningSession.findFirst({
+    where: { id: currentId, expiresAt: { gt: new Date() }, regionId, majorId, publicSubjectId }, select: { id: true }
+  });
+  if (current) return true;
+  const token = randomBytes(32).toString("hex");
+  const id = hashToken(token);
+  const now = new Date();
+  await prisma.$transaction(async (db) => {
+    await createGuestSession(db, id, now);
+    await db.guestLearningSession.update({ where: { id }, data: { regionId, majorId, publicSubjectId } });
+  });
+  (await cookies()).set(previewCookieName(key), token, guestLearningCookieOptions());
+  return true;
 }
 
 export async function getGuestPlanSelection() {
@@ -153,20 +193,25 @@ async function loadGuestFoundationOptions(regionId: string) {
   }
 }
 
-export async function getGuestFoundationProfile() {
-  const session = await getGuestPlanSelection();
-  if (!session) return null;
+export async function getGuestFoundationProfile(preview?: string | null) {
+  const selected = preview ? readCoursePreview(preview) : null;
+  if (preview && !selected) return null;
+  const previewId = selected ? await readGuestSessionId(selected.key) : null;
+  const session = selected ? (previewId ? await prisma.guestLearningSession.findFirst({ where: { id: previewId, expiresAt: { gt: new Date() } } }) : null) : await getGuestPlanSelection();
+  if (!session?.regionId) return null;
+  if (selected && (session.regionId !== selected.regionId || (selected.kind === "major" ? session.majorId : session.publicSubjectId) !== selected.ownerId)) return null;
   const options = await loadGuestFoundationOptions(session.regionId);
   const region = options?.regions.find(({ id }) => id === session.regionId);
   const major = options?.majors.find(({ id }) => id === session.majorId);
-  if (!region || !major) return null;
+  if (!region || (!selected && !major) || (selected?.kind === "major" && !major)) return null;
   const publicSubject = options?.publicSubjects.find(({ id }) => id === session.publicSubjectId) || null;
+  if (selected?.kind === "public" && !publicSubject) return null;
 
-  return { session, profile: { regionId: region.id, region, majorId: major.id, major, publicSubjectId: publicSubject?.id ?? null, publicSubject } };
+  return { session, profile: { regionId: region.id, region, majorId: major?.id ?? null, major: major ?? null, publicSubjectId: publicSubject?.id ?? null, publicSubject } };
 }
 
-export async function getGuestLearningPath(knowledgeMap = false) {
-  const guest = await getGuestFoundationProfile();
+export async function getGuestLearningPath(knowledgeMap = false, preview?: string | null) {
+  const guest = await getGuestFoundationProfile(preview);
   if (!guest) return null;
   const { session, profile } = guest;
   const completedQuizzes = await prisma.guestChallengeQuiz.findMany({
@@ -189,8 +234,8 @@ export async function getGuestLearningPath(knowledgeMap = false) {
   return { session, groups, profile };
 }
 
-export async function getGuestChallenge(sectionId: string) {
-  const path = await getGuestLearningPath();
+export async function getGuestChallenge(sectionId: string, preview?: string | null) {
+  const path = await getGuestLearningPath(false, preview);
   if (!path) return null;
   const access = findSyllabusPathSection(path.groups, sectionId);
   const versionId = access?.section.challengeVersionId;
@@ -209,6 +254,68 @@ export async function getGuestChallenge(sectionId: string) {
   ]);
   if (!challenge?.questions.length) return null;
   return { session: path.session, challenge, draft };
+}
+
+const guestCourseChallengeLimit = 3;
+
+async function readGuestQuotaId() {
+  const token = (await cookies()).get(guestChallengeQuotaCookie)?.value;
+  return isGuestLearningToken(token) ? hashToken(token) : null;
+}
+
+// Store per-browser reservations in a separate guest session. Empty quiz records here
+// are quota markers, never answers or progress, and are not imported on sign-in.
+export async function reserveGuestChallenge(access: NonNullable<Awaited<ReturnType<typeof getGuestChallenge>>>) {
+  const quotaId = await readGuestQuotaId();
+  if (!quotaId) return "unavailable" as const;
+  const { challenge } = access;
+  const sectionId = challenge.section.id;
+  const courseId = challenge.course.id;
+  const primaryId = await readGuestSessionId();
+  const previousIds = [...new Set([...(primaryId ? [primaryId] : []), ...await readGuestPreviewSessionIds()])].filter((id) => id !== quotaId);
+  const now = new Date();
+
+  return prisma.$transaction(async (db) => {
+    await db.guestLearningSession.deleteMany({ where: { id: quotaId, expiresAt: { lte: now } } });
+    await createGuestSession(db, quotaId, now);
+    if (!await lockGuestLearning(db, quotaId)) return "unavailable" as const;
+
+    // Include existing guest attempts, so enabling the limit cannot erase prior access.
+    const [markers, previous] = await Promise.all([
+      db.guestChallengeQuiz.findMany({ where: { guestSessionId: quotaId }, select: { syllabusItemId: true } }),
+      previousIds.length ? db.guestChallengeQuiz.findMany({
+        where: { guestSessionId: { in: previousIds }, guestSession: { expiresAt: { gt: now } } },
+        select: { syllabusItemId: true, chapterChallengeVersionId: true }, orderBy: { startedAt: "asc" }
+      }) : []
+    ]);
+    const known = new Set(markers.map(({ syllabusItemId }) => syllabusItemId));
+    const imported = previous.flatMap((quiz) => {
+      if (known.has(quiz.syllabusItemId)) return [];
+      known.add(quiz.syllabusItemId);
+      return [{ id: randomUUID(), guestSessionId: quotaId, syllabusItemId: quiz.syllabusItemId, chapterChallengeVersionId: quiz.chapterChallengeVersionId, attempts: [] }];
+    });
+    if (imported.length) await db.guestChallengeQuiz.createMany({ data: imported });
+    if (known.has(sectionId)) return "allowed" as const;
+
+    const inCourse = await db.syllabusItem.count({
+      where: { id: { in: [...known] }, courseId }
+    });
+    if (inCourse >= guestCourseChallengeLimit) return "limit" as const;
+    await db.guestChallengeQuiz.create({ data: {
+      id: randomUUID(), guestSessionId: quotaId, syllabusItemId: sectionId,
+      chapterChallengeVersionId: challenge.challengeVersionId, attempts: []
+    } });
+    return "allowed" as const;
+  });
+}
+
+export async function hasGuestChallengeReservation(sectionId: string) {
+  const quotaId = await readGuestQuotaId();
+  if (!quotaId) return false;
+  return Boolean(await prisma.guestChallengeQuiz.findFirst({
+    where: { guestSessionId: quotaId, syllabusItemId: sectionId, guestSession: { expiresAt: { gt: new Date() } } },
+    select: { id: true }
+  }));
 }
 
 export function getGuestAttempts(quiz: Pick<GuestChallengeQuiz, "attempts"> | null): GuestAttempt[] {

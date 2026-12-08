@@ -19,7 +19,8 @@ function moveBy(index: number, direction: number, length: number) {
   return { index: (next + length) % length, wrapped: next < 0 || next >= length };
 }
 
-export function HomepageCommunityCarousel({ subtitle, screenshots = [], intervalMs = 7500 }: {
+export function HomepageCommunityCarousel({ title, subtitle, screenshots = [], intervalMs = 7500 }: {
+  title: string;
   subtitle: string;
   screenshots?: CommunityScreenshot[];
   intervalMs?: number;
@@ -65,7 +66,7 @@ export function HomepageCommunityCarousel({ subtitle, screenshots = [], interval
       }}
     >
       <div className={`${styles.sectionHeading} ${styles.communityHeading}`}>
-        <h2 id="community-title">一起上岸</h2>
+        <h2 id="community-title">{title}</h2>
         {subtitle ? <p>{subtitle}</p> : null}
         {canRotate ? (
           <div className={styles.communityControls}>

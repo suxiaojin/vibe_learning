@@ -16,7 +16,6 @@ export async function POST(request: Request) {
       return apiError("此学习方案已不可选，请重新选择。", 400);
     }
     const result = await startGuestLearning(selection);
-    if (result === "confirmed") return apiError("学习方案已经确定，无法更改。", 409, "FOUNDATION_PLAN_CONFIRMED");
     if (result !== "saved") return apiError("此学习方案已不可选，请重新选择。", 400);
     return apiOk({ saved: true });
   }

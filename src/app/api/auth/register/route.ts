@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { createSession } from "@/lib/auth";
-import { clearGuestLearningCookie, readGuestSessionId } from "@/lib/guest-learning";
+import { clearGuestLearningCookie, clearGuestPreviewCookies, readGuestPreviewSessionIds, readGuestSessionId } from "@/lib/guest-learning";
 import { claimGuestLearning } from "@/lib/guest-learning-claim";
 import { prisma } from "@/lib/prisma";
 import {
@@ -175,6 +175,7 @@ export async function POST(request: Request) {
 
   const passwordHash = await bcrypt.hash(password, 12);
   const guestId = await readGuestSessionId();
+  const previewIds = await readGuestPreviewSessionIds();
 
   try {
     const registeredUser = await prisma.$transaction(async (tx) => {
@@ -223,6 +224,7 @@ export async function POST(request: Request) {
       });
 
       if (guestId) await claimGuestLearning(tx, guestId, created.id, true);
+      for (const previewId of previewIds) if (previewId !== guestId) await claimGuestLearning(tx, previewId, created.id, true);
       await grantRegisterDiamondBonus(tx, created.id);
       await createNotificationEvent(tx, {
         type: "user_registered",
@@ -239,6 +241,7 @@ export async function POST(request: Request) {
     try {
       await createSession(registeredUser);
       if (guestId) await clearGuestLearningCookie();
+      if (previewIds.length) await clearGuestPreviewCookies();
     } catch (sessionError) {
       console.error("Failed to create session after registration", sessionError);
       return NextResponse.json({

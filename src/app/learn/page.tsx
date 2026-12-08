@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LearningPath } from "@/components/learning-path";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { getCurrentUser } from "@/lib/auth";
+import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestLearningPath } from "@/lib/guest-learning";
 import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
 import { isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
@@ -43,13 +44,15 @@ function selectLearningCourse(group: SyllabusPathGroup | null, requestedChapterI
 export default async function LearnPage({
   searchParams
 }: {
-  searchParams?: Promise<{ chapter?: string; course?: string; guestResult?: string }>;
+  searchParams?: Promise<{ chapter?: string; course?: string; guestResult?: string; preview?: string }>;
 }) {
-  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
+  const [account, params] = await Promise.all([getCurrentUser(), searchParams]);
+  const preview = readCoursePreview(params?.preview)?.key;
+  const user = preview ? null : account;
   if (user) await tryClaimGuestLearning(user.id);
   const [pathState, guestPath, settings] = await Promise.all([
     user ? getStudentLearningPath(user.id, params?.course) : null,
-    user ? null : getGuestLearningPath(),
+    user ? null : getGuestLearningPath(false, preview),
     getSystemSettings(["learningPathTheme"])
   ]);
 
@@ -83,7 +86,7 @@ export default async function LearnPage({
     : null;
 
   const map = learningPath?.points.length && coursePath ? (
-    <LearningPath course={coursePath} guestMode={Boolean(guestPath)} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
+    <LearningPath course={coursePath} guestMode={Boolean(guestPath)} preview={preview} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
   ) : (
     <div className="mx-auto max-w-2xl pb-24">
       <div className="panel text-slate-600">{isHenanMath ? text.henanMathEmpty : text.empty}</div>
@@ -96,7 +99,7 @@ export default async function LearnPage({
       where: { id: resultId.data, guestSessionId: guestPath.session.id, completedAt: { not: null } },
       select: { id: true, syllabusItemId: true }
     }) : null;
-    if (result) redirect(`/learn/${result.syllabusItemId}/result?sessionId=${result.id}`);
+    if (result) redirect(withCoursePreview(`/learn/${result.syllabusItemId}/result?sessionId=${result.id}`, preview));
   }
 
   return (

@@ -12,6 +12,7 @@ import { StudentPageShell } from "@/components/student-page-shell";
 import { WrongQuestionAi } from "@/components/wrong-question-ai";
 import type { BuddyShareCard } from "@/lib/buddy-share-cards";
 import { getCurrentUser } from "@/lib/auth";
+import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestAttempts, getGuestLearningPath } from "@/lib/guest-learning";
 import { publicQuestionHtml } from "@/lib/guest-question-html";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
@@ -208,19 +209,21 @@ function buildHistoryHref({
   sessionId,
   historyLimit,
   showDetails,
+  preview,
   anchor
 }: {
   sectionId: string;
   sessionId: string;
   historyLimit: number;
   showDetails?: boolean;
+  preview?: string;
   anchor: string;
 }) {
   const query = new URLSearchParams({ sessionId, historyLimit: String(historyLimit) });
   if (showDetails) {
     query.set("details", "1");
   }
-  return `/learn/${sectionId}/result?${query.toString()}#${anchor}`;
+  return withCoursePreview(`/learn/${sectionId}/result?${query.toString()}#${anchor}`, preview);
 }
 
 async function loadGuestResult(guestId: string, sectionId: string, historyLimit: number, requestedId?: string) {
@@ -288,11 +291,13 @@ export default async function QuizResultPage({
   searchParams
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ sessionId?: string; historyLimit?: string; details?: string }>;
+  searchParams?: Promise<{ sessionId?: string; historyLimit?: string; details?: string; preview?: string }>;
 }) {
-  const [{ id }, query, user] = await Promise.all([params, searchParams, getCurrentUser()]);
+  const [{ id }, query, account] = await Promise.all([params, searchParams, getCurrentUser()]);
+  const preview = readCoursePreview(query?.preview)?.key;
+  const user = preview ? null : account;
   const historyLimit = normalizeHistoryLimit(query?.historyLimit);
-  const guest = user ? null : await getGuestLearningPath();
+  const guest = user ? null : await getGuestLearningPath(false, preview);
   const guestResult = guest ? await loadGuestResult(guest.session.id, id, historyLimit, query?.sessionId) : null;
   if (!user && (!guest || !guestResult?.found)) redirect("/learn");
   const [access, sessions, historyCount, chapterChallengeCount, settings] = await Promise.all([
@@ -355,8 +360,8 @@ export default async function QuizResultPage({
             <h1 className="text-2xl font-semibold text-ink">暂无答题记录</h1>
             <p className="mt-2 text-sm font-medium text-slate-500">完成一次答题后，这里会展示每次作答的对题和错题。</p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link className={themedPrimaryButtonClass} href={`${quizHref}?restart=1`}>开始答题</Link>
-              <Link className={themedSecondaryButtonClass} href={`/learn?course=${access.group.key}&chapter=${access.chapter.id}`}>返回学习路线</Link>
+              <Link className={themedPrimaryButtonClass} href={withCoursePreview(`${quizHref}?restart=1`, preview)}>开始答题</Link>
+              <Link className={themedSecondaryButtonClass} href={withCoursePreview(`/learn?course=${access.group.key}&chapter=${access.chapter.id}`, preview)}>返回学习路线</Link>
             </div>
           </section>
         </div>
@@ -425,6 +430,7 @@ export default async function QuizResultPage({
     sessionId: currentSession.id,
     historyLimit: nextHistoryLimit,
     showDetails: showHistoryDetails,
+    preview,
     anchor: "history-records"
   });
   return (
@@ -485,7 +491,7 @@ export default async function QuizResultPage({
               : "还差一点，再练一次"}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <Link className={themedPrimaryButtonClass} href={`${quizHref}?restart=1&fromSessionId=${currentSession.id}`}>再练一次</Link>
+            <Link className={themedPrimaryButtonClass} href={withCoursePreview(`${quizHref}?restart=1&fromSessionId=${currentSession.id}`, preview)}>再练一次</Link>
             {guest && <GuestLoginButton className={`${themedSecondaryButtonClass} min-h-12`} message="登录后可分享到一起上岸">一起上岸</GuestLoginButton>}
             {resultShareCard ? (
               <ShareToBuddyButton
@@ -498,8 +504,8 @@ export default async function QuizResultPage({
                 sourceLabel="闯关结果"
               />
             ) : null}
-            <Link className={themedSecondaryButtonClass} href={`/learn?course=${access.group.key}&chapter=${access.chapter.id}`}>返回学习路线</Link>
-            {guestNextSection && !guestNextSection.locked && passed && <Link className={themedPrimaryButtonClass} href={`/learn/guest/${nextId}`}>继续下一关</Link>}
+            <Link className={themedSecondaryButtonClass} href={withCoursePreview(`/learn?course=${access.group.key}&chapter=${access.chapter.id}`, preview)}>返回学习路线</Link>
+            {guestNextSection && !guestNextSection.locked && passed && <Link className={themedPrimaryButtonClass} href={withCoursePreview(`/learn/guest/${nextId}`, preview)}>继续下一关</Link>}
           </div>
         </div>
       </section>
@@ -530,6 +536,7 @@ export default async function QuizResultPage({
                     currentSessionId={currentSession.id}
                     guest={Boolean(guest)}
                     historyLimit={historyLimit}
+                    preview={preview}
                     key={session.id}
                     sectionId={id}
                     session={session}
@@ -579,6 +586,7 @@ function HistorySessionCard({
   currentSessionId,
   sectionId,
   historyLimit,
+  preview,
   showHistoryDetails
 }: {
   session: SessionSummary;
@@ -586,6 +594,7 @@ function HistorySessionCard({
   currentSessionId: string;
   sectionId: string;
   historyLimit: number;
+  preview?: string;
   showHistoryDetails: boolean;
 }) {
   const gradedAttempts = session.attempts.filter((attempt) => attempt.gradingStatus === "auto_graded");
@@ -605,6 +614,7 @@ function HistorySessionCard({
     sectionId,
     sessionId: session.id,
     historyLimit,
+    preview,
     showDetails: !detailsExpanded,
     anchor: detailsExpanded ? "history-records" : "history-detail"
   });

@@ -67,23 +67,31 @@ const defaultSubtitles = {
   policies: "关注江苏专转本和河南专升本的招考信息。"
 };
 
+const defaultTitles = {
+  courses: "课程练习",
+  papers: "历年真题",
+  buddy: "学习搭子",
+  community: "一起上岸",
+  policies: "政策资讯"
+};
+
 export const indexSectionSchemas = {
   header: z.object({ theme, brand: label, login: label, register: label, nav: z.array(label).length(indexNavItems.length) }),
   hero: z.object({ seconds: intervalSeconds, images: z.array(image).min(1) }),
   courses: z.union([
-    z.object({ subtitle: description, cards: courseCards }),
-    courseCards.transform((cards) => ({ subtitle: defaultSubtitles.courses, cards }))
+    z.object({ title: label.default(defaultTitles.courses), subtitle: description, cards: courseCards }),
+    courseCards.transform((cards) => ({ title: defaultTitles.courses, subtitle: defaultSubtitles.courses, cards }))
   ]),
   papers: z.union([
-    z.object({ subtitle: description, paperIds: selection }),
-    selection.transform((legacyCourseKeys) => ({ subtitle: defaultSubtitles.papers, paperIds: [], legacyCourseKeys }))
+    z.object({ title: label.default(defaultTitles.papers), subtitle: description, paperIds: selection }),
+    selection.transform((legacyCourseKeys) => ({ title: defaultTitles.papers, subtitle: defaultSubtitles.papers, paperIds: [], legacyCourseKeys }))
   ]),
   buddy: z.union([
-    z.object({ subtitle: description, projectKeys: selection }),
-    selection.transform((projectKeys) => ({ subtitle: defaultSubtitles.buddy, projectKeys }))
+    z.object({ title: label.default(defaultTitles.buddy), subtitle: description, projectKeys: selection }),
+    selection.transform((projectKeys) => ({ title: defaultTitles.buddy, subtitle: defaultSubtitles.buddy, projectKeys }))
   ]),
-  community: z.object({ subtitle: description.default(defaultSubtitles.community), seconds: intervalSeconds, images: z.array(image) }),
-  policies: z.object({ subtitle: description }),
+  community: z.object({ title: label.default(defaultTitles.community), subtitle: description.default(defaultSubtitles.community), seconds: intervalSeconds, images: z.array(image) }),
+  policies: z.object({ title: label.default(defaultTitles.policies), subtitle: description, featuredArticleId: z.string().max(80).default("") }),
   footer: z.object({
     theme, brand: optionalLabel, description, contactTitle: optionalLabel, emailLabel: optionalLabel, email: emailAddress,
     wechatTitle: optionalLabel, wechatImage: z.string().refine((value) => !value || Boolean(indexImageUrl(value))),
@@ -103,11 +111,11 @@ export const indexDefaults: IndexConfig = {
     { slot: "hero-papers", alt: "青绿色小狐狸在书桌前做练习卷" },
     { slot: "hero-buddy", alt: "青绿色小狐狸坐在台灯旁整理复习卡片" }
   ] },
-  courses: { subtitle: defaultSubtitles.courses, cards: [] },
-  papers: { subtitle: defaultSubtitles.papers, paperIds: [] },
-  buddy: { subtitle: defaultSubtitles.buddy, projectKeys: [] },
-  community: { subtitle: defaultSubtitles.community, seconds: 7.5, images: [] },
-  policies: { subtitle: defaultSubtitles.policies },
+  courses: { title: defaultTitles.courses, subtitle: defaultSubtitles.courses, cards: [] },
+  papers: { title: defaultTitles.papers, subtitle: defaultSubtitles.papers, paperIds: [] },
+  buddy: { title: defaultTitles.buddy, subtitle: defaultSubtitles.buddy, projectKeys: [] },
+  community: { title: defaultTitles.community, subtitle: defaultSubtitles.community, seconds: 7.5, images: [] },
+  policies: { title: defaultTitles.policies, subtitle: defaultSubtitles.policies, featuredArticleId: "" },
   footer: {
     theme: "original", brand: "Vibe Learning", description: "面向江苏专转本与河南专升本考生的备考学习平台。",
     contactTitle: "联系我们", emailLabel: "客服邮箱", email: "", wechatTitle: "客服微信", wechatImage: "wechat-default",

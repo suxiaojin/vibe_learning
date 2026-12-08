@@ -16,6 +16,7 @@ import {
   type QuestionBankEditableQuestionType
 } from "@/lib/question-bank-types";
 import { cn } from "@/lib/utils";
+import { withCoursePreview } from "@/lib/course-preview";
 
 type Question = {
   id: string;
@@ -106,6 +107,7 @@ function answerText(answer: unknown) {
 
 export function QuizRunner({
   guestMode = false,
+  preview,
   initialCorrectCount = 0,
   initialIndex = 0,
   initialRecordedAttempts = {},
@@ -117,6 +119,7 @@ export function QuizRunner({
   sessionId
 }: {
   guestMode?: boolean;
+  preview?: string;
   initialCorrectCount?: number;
   initialIndex?: number;
   initialRecordedAttempts?: Record<string, string>;
@@ -158,7 +161,7 @@ export function QuizRunner({
       setCorrectAnswer(null);
 
       try {
-        const response = await fetch(`${questionPath}?index=${currentIndex}&sessionId=${encodeURIComponent(sessionId)}`, {
+        const response = await fetch(withCoursePreview(`${questionPath}?index=${currentIndex}&sessionId=${encodeURIComponent(sessionId)}`, preview), {
           cache: "no-store"
         });
         const payload = await response.json();
@@ -203,7 +206,7 @@ export function QuizRunner({
     return () => {
       cancelled = true;
     };
-  }, [currentIndex, initialTotal, questionPath, sessionId]);
+  }, [currentIndex, initialTotal, questionPath, sessionId, preview]);
 
   const isRichAnswerQuestion = Boolean(current && isQuestionBankRichAnswerQuestionType(current.type));
   const isSubjectiveQuestion = Boolean(current && !isQuestionBankAutoGradedForOwner(
@@ -284,7 +287,7 @@ export function QuizRunner({
     setChecking(true);
     setGuestActionError("");
     try {
-      const response = await fetch(guestMode ? questionPath : `${questionPath}/check`, {
+      const response = await fetch(withCoursePreview(guestMode ? questionPath : `${questionPath}/check`, preview), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questionId: current.id, answer: selected, sessionId, ...(guestMode && { action: "check" }) })
@@ -322,7 +325,7 @@ export function QuizRunner({
     setLoading(true);
     setGuestActionError("");
     try {
-      const response = await fetch(guestMode ? questionPath : "/api/progress/submit", {
+      const response = await fetch(withCoursePreview(guestMode ? questionPath : "/api/progress/submit", preview), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(guestMode ? { action: "finish", sessionId } : { sectionId, answers, sessionId })
@@ -391,7 +394,7 @@ export function QuizRunner({
           aria-label={text.exit}
           onClick={() => {
             if (window.confirm(text.exitConfirm)) {
-              router.push((guestMode && completionResultPath) || "/learn");
+              router.push((guestMode && completionResultPath) || withCoursePreview("/learn", preview));
             }
           }}
         >

@@ -14,6 +14,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { getIndexConfig, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
 import { getIndexFeaturedPaperIds, indexImageUrl, indexMaterialSlots, indexThemeColor, type IndexConfig, type IndexImage } from "@/lib/index-homepage-config";
+import { policyArticlePath, policyDateLabel, policyIndexPath } from "@/lib/policy-article-config";
+import { listHomepagePolicies } from "@/lib/policy-articles";
 import { HomepageCarousel } from "./homepage-carousel";
 import { HomepageCommunityCarousel } from "./homepage-community-carousel";
 import { HomepageHeader } from "./homepage-header";
@@ -31,14 +33,12 @@ const practiceSlots = [
 
 const studyMaterialSlots = Array.from({ length: indexMaterialSlots }, (_, index) => index);
 
-const policySlots = [1, 2, 3, 4, 5, 6];
-
-function SectionMore() {
+function SectionMore({ href }: { href?: string }) {
   return (
     <div className={styles.sectionFooter}>
-      <button type="button" disabled>
+      {href ? <Link href={href}>更多 <ArrowRight aria-hidden="true" size={14} /></Link> : <button type="button" disabled>
         更多 <ArrowRight aria-hidden="true" size={14} />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -91,16 +91,17 @@ function HomepageFooter({ config }: { config: IndexConfig["footer"] }) {
 export async function Homepage() {
   const [config, pastExamCatalog] = await Promise.all([getIndexConfig(), getHomepagePastExamCatalog()]);
   const { cards } = config.courses;
-  const [regions, availableProjects] = await Promise.all([
+  const [regions, availableProjects, { featured, latest }] = await Promise.all([
     cards.length ? listIndexCourseRegions([...new Set(cards.map(({ key }) => key.split(":")[0]))]) : [],
-    listIndexBuddyProjects(config.buddy.projectKeys)
+    listIndexBuddyProjects(config.buddy.projectKeys),
+    listHomepagePolicies(config.policies.featuredArticleId)
   ]);
   const coursesByKey = new Map(regions.flatMap((region) =>
     region.courses.map((course) => [course.key, { name: course.name, scope: region.name }] as const)
   ));
   const courses = new Map(cards.flatMap(({ slot, key, description, iconSlot }) => {
     const course = coursesByKey.get(key);
-    return course ? [[slot, { ...course, description, iconUrl: indexImageUrl(iconSlot ?? "") }] as const] : [];
+    return course ? [[slot, { ...course, key, description, iconUrl: indexImageUrl(iconSlot ?? "") }] as const] : [];
   }));
   const projectsByKey = new Map(availableProjects.map((project) => [project.key, project]));
   const projects = config.buddy.projectKeys.flatMap((key) => {
@@ -121,7 +122,7 @@ export async function Homepage() {
         <section id="course-practice" className={styles.section} aria-labelledby="course-practice-title">
           <div className={styles.container}>
             <div className={styles.sectionHeading}>
-              <h2 id="course-practice-title">课程练习</h2>
+              <h2 id="course-practice-title">{config.courses.title}</h2>
               {config.courses.subtitle ? <p>{config.courses.subtitle}</p> : null}
             </div>
             {courses.size === 0 ? <p className="sr-only">课程资料待配置。</p> : null}
@@ -141,22 +142,22 @@ export async function Homepage() {
                     <h3>{course?.name ?? "课程名称"}</h3>
                     {course ? <p>{course.description}</p> : <span className={styles.practiceDescription} />}
                     <div className={styles.practiceActions}>
-                      <button type="button" disabled><Play aria-hidden="true" size={14} />在线闯关</button>
-                      <button type="button" disabled><NotebookPen aria-hidden="true" size={14} />专项练习</button>
+                      {course ? <form action="/api/learning/guest/preview" method="post"><input type="hidden" name="course" value={course.key} /><button name="target" value="challenge" type="submit"><Play aria-hidden="true" size={14} />在线闯关</button></form> : <button type="button" disabled><Play aria-hidden="true" size={14} />在线闯关</button>}
+                      {course ? <form action="/api/learning/guest/preview" method="post"><input type="hidden" name="course" value={course.key} /><button name="target" value="practice" type="submit"><NotebookPen aria-hidden="true" size={14} />专项练习</button></form> : <button type="button" disabled><NotebookPen aria-hidden="true" size={14} />专项练习</button>}
                     </div>
                   </div>
                 </article>
                 );
               })}
             </div>
-            <SectionMore />
+            <SectionMore href="/course-center?setup=1" />
           </div>
         </section>
 
         <section id="past-papers" className={`${styles.section} ${styles.tinted}`} aria-labelledby="past-papers-title">
           <div className={styles.container}>
             <div className={styles.sectionHeading}>
-              <h2 id="past-papers-title">历年真题</h2>
+              <h2 id="past-papers-title">{config.papers.title}</h2>
               {config.papers.subtitle ? <p>{config.papers.subtitle}</p> : null}
             </div>
             <HomepagePastExams catalog={pastExamCatalog} defaultPaperIds={defaultPaperIds} />
@@ -167,7 +168,7 @@ export async function Homepage() {
         <section id="study-buddy" className={styles.section} aria-labelledby="study-buddy-title">
           <div className={styles.container}>
             <div className={styles.sectionHeading}>
-              <h2 id="study-buddy-title">学习搭子</h2>
+              <h2 id="study-buddy-title">{config.buddy.title}</h2>
               {config.buddy.subtitle ? <p>{config.buddy.subtitle}</p> : null}
             </div>
             {projects.length === 0 ? <p className="sr-only">公开项目资料待配置。</p> : null}
@@ -193,6 +194,7 @@ export async function Homepage() {
         <section id="community" className={`${styles.section} ${styles.tinted}`} aria-labelledby="community-title">
           <div className={styles.container}>
             <HomepageCommunityCarousel
+              title={config.community.title}
               subtitle={config.community.subtitle}
               screenshots={slideshowImages(config.community.images)}
               intervalMs={config.community.seconds * 1000}
@@ -203,34 +205,41 @@ export async function Homepage() {
         <section id="policies" className={styles.section} aria-labelledby="policies-title">
           <div className={styles.container}>
             <div className={styles.sectionHeading}>
-              <h2 id="policies-title">政策资讯</h2>
+              <h2 id="policies-title">{config.policies.title}</h2>
               {config.policies.subtitle ? <p>{config.policies.subtitle}</p> : null}
             </div>
-            <p className="sr-only">政策资讯待配置。</p>
-            <div className={styles.policyLayout} aria-hidden="true">
-              <article className={styles.policyFeatured}>
-                <span className={styles.policyTag}>报考指南</span>
-                <div className={styles.policyFeaturedCopy}>
-                  <h3>重点推荐</h3>
-                  <span className={styles.policyLines} />
-                </div>
-              </article>
-              <ul className={styles.policyList}>
-                {policySlots.map((slot) => (
-                  <li className={styles.policyCard} key={slot}>
-                    <span className={styles.policyDate}>
-                      <span>年-月</span>
-                      <span>日</span>
-                    </span>
-                    <span className={styles.policyLines} />
-                    <button className={styles.policyDetail} type="button" disabled>
-                      查看详情 <ArrowRight aria-hidden="true" size={13} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            {featured ? (
+              <div className={styles.policyLayout} data-has-latest={latest.length > 0}>
+                <article className={styles.policyFeatured}>
+                  <span className={styles.policyTag}>重点推荐</span>
+                  <div className={styles.policyFeaturedCopy}>
+                    <p className={styles.policyFeaturedMeta}>{featured.regionOption.label} · {featured.examYear} 年 · {featured.categoryOption.label}</p>
+                    <h3><Link href={policyArticlePath(featured.article.slug, featured.regionOption.provinceCode)}>{featured.title}</Link></h3>
+                    {featured.summary ? <p className={styles.policyExcerpt}>{featured.summary}</p> : null}
+                  </div>
+                </article>
+                {latest.length ? <ul className={styles.policyList}>
+                  {latest.map((article) => {
+                    const date = policyDateLabel(article.publishedAt);
+                    return (
+                      <li className={styles.policyCard} key={article.articleId}>
+                        <time className={styles.policyDate} dateTime={article.publishedAt.toISOString()} aria-label={date}>
+                          <span>{date.slice(0, 7)}</span>
+                          <span>{date.slice(8)}</span>
+                        </time>
+                        <div className={styles.policyCardBody}>
+                          <h3><Link href={policyArticlePath(article.article.slug, article.regionOption.provinceCode)}>{article.title}</Link></h3>
+                          {article.summary ? <p>{article.summary}</p> : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul> : null}
+              </div>
+            ) : <p className={styles.policyEmpty}>暂未发布政策资讯。</p>}
+            <div className={styles.sectionFooter}>
+              <Link href={policyIndexPath} aria-label="更多政策资讯">更多 <ArrowRight aria-hidden="true" size={14} /></Link>
             </div>
-            <SectionMore />
           </div>
         </section>
       </main>

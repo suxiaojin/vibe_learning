@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { indexNavItems as navigation, indexThemeColor, type IndexConfig } from "@/lib/index-homepage-config";
 import styles from "./homepage.module.css";
 
-export function HomepageHeader({ config }: { config: IndexConfig["header"] }) {
+export function HomepageHeader({ config, onHomepage = true }: { config: IndexConfig["header"]; onHomepage?: boolean }) {
   const headerRef = useRef<HTMLElement>(null);
-  const [activeId, setActiveId] = useState<string>(navigation[0].id);
+  const [activeId, setActiveId] = useState<string>(onHomepage ? navigation[0].id : "policies");
 
   useEffect(() => {
+    if (!onHomepage) return;
     const header = headerRef.current;
     const page = header?.parentElement;
     if (!header || !page) return;
@@ -57,7 +58,7 @@ export function HomepageHeader({ config }: { config: IndexConfig["header"] }) {
       window.cancelAnimationFrame(frame);
       page.style.removeProperty("--homepage-header-height");
     };
-  }, []);
+  }, [onHomepage]);
 
   return (
     <header className={styles.header} ref={headerRef} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }}>
@@ -70,7 +71,7 @@ export function HomepageHeader({ config }: { config: IndexConfig["header"] }) {
           <ul>
             {navigation.map(({ id }, index) => (
               <li key={id}>
-                <a href={`#${id}`} aria-current={id === activeId ? "location" : undefined}>{config.nav[index]}</a>
+                <a href={`${onHomepage ? "" : "/index"}#${id}`} aria-current={id === activeId ? "location" : undefined}>{config.nav[index]}</a>
               </li>
             ))}
           </ul>

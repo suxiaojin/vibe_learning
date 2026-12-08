@@ -9,6 +9,7 @@ import { publishedPastExamScope } from "@/lib/past-exam-purchase";
 import { ChallengeDifficultyStars } from "@/components/challenge-difficulty-stars";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { getCurrentUser } from "@/lib/auth";
+import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestFoundationProfile } from "@/lib/guest-learning";
 import {
   getMockTestContext,
@@ -23,12 +24,14 @@ type PracticeListRow = MockTestSectionSummary & { questionIds?: string[] };
 export default async function SpecialPracticePage({
   searchParams
 }: {
-  searchParams?: Promise<{ course?: string; page?: string; tab?: string }>;
+  searchParams?: Promise<{ course?: string; page?: string; tab?: string; preview?: string }>;
 }) {
-  const [user, query] = await Promise.all([getCurrentUser(), searchParams]);
+  const [account, query] = await Promise.all([getCurrentUser(), searchParams]);
+  const preview = readCoursePreview(query?.preview)?.key;
+  const user = preview ? null : account;
   const courseKey = normalizeMockTestCourseKey(query?.course);
   const isPast = query?.tab === "past";
-  const guest = user ? null : await getGuestFoundationProfile();
+  const guest = user ? null : await getGuestFoundationProfile(preview);
   const context = isPast || !user ? null : await getMockTestContext(user.id, courseKey);
   const guestPractice = isPast || user ? null : await listGuestSpecialPracticeSections(guest?.profile || null, courseKey);
   const pastExams = isPast && user ? await getPastExams(user.id, courseKey) : null;
@@ -49,8 +52,8 @@ export default async function SpecialPracticePage({
         返回课程中心
       </Link>
       <nav aria-label="练习分类" className="mb-6 flex gap-8 border-b border-slate-200">
-        <Link className={`border-b-2 px-2 py-4 font-semibold ${!isPast ? "border-teal text-teal" : "border-transparent text-slate-500"}`} href={`/mock-tests/special?course=${courseKey}`}>专项练习</Link>
-        <Link className={`border-b-2 px-2 py-4 font-semibold ${isPast ? "border-teal text-teal" : "border-transparent text-slate-500"}`} href={`/mock-tests/special?course=${courseKey}&tab=past`}>历年真题</Link>
+        <Link className={`border-b-2 px-2 py-4 font-semibold ${!isPast ? "border-teal text-teal" : "border-transparent text-slate-500"}`} href={withCoursePreview(`/mock-tests/special?course=${courseKey}`, preview)}>专项练习</Link>
+        <Link className={`border-b-2 px-2 py-4 font-semibold ${isPast ? "border-teal text-teal" : "border-transparent text-slate-500"}`} href={withCoursePreview(`/mock-tests/special?course=${courseKey}&tab=past`, preview)}>历年真题</Link>
       </nav>
       {isPast ? (
         user && pastExams?.ownerName
@@ -66,6 +69,7 @@ export default async function SpecialPracticePage({
           courseKey={courseKey}
           currentPage={currentPage}
           guest={!user}
+          preview={preview}
           sections={visibleSections}
           totalPages={totalPages}
         />
@@ -77,12 +81,14 @@ export default async function SpecialPracticePage({
 function SpecialPracticeTable({
   courseKey,
   guest,
+  preview,
   sections,
   currentPage,
   totalPages
 }: {
   courseKey: "public_subject" | "major";
   guest: boolean;
+  preview?: string;
   sections: PracticeListRow[];
   currentPage: number;
   totalPages: number;
@@ -104,6 +110,7 @@ function SpecialPracticeTable({
                 key={section.id}
                 courseKey={courseKey}
                 guest={guest}
+                preview={preview}
                 section={section}
                 toneIndex={index}
               />
@@ -114,13 +121,13 @@ function SpecialPracticeTable({
 
       {totalPages > 1 && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 px-5 py-4 text-sm font-medium text-slate-500">
           <nav className="flex items-center gap-2" aria-label="专项练习分页">
-            <PageLink courseKey={courseKey} disabled={currentPage <= 1} page={currentPage - 1}>
+            <PageLink courseKey={courseKey} preview={preview} disabled={currentPage <= 1} page={currentPage - 1}>
               上一页
             </PageLink>
             <span className="px-2 font-semibold text-slate-700">
               {currentPage} / {totalPages}
             </span>
-            <PageLink courseKey={courseKey} disabled={currentPage >= totalPages} page={currentPage + 1}>
+            <PageLink courseKey={courseKey} preview={preview} disabled={currentPage >= totalPages} page={currentPage + 1}>
               下一页
             </PageLink>
           </nav>
@@ -132,11 +139,13 @@ function SpecialPracticeTable({
 function SpecialPracticeRow({
   courseKey,
   guest,
+  preview,
   section,
   toneIndex
 }: {
   courseKey: "public_subject" | "major";
   guest: boolean;
+  preview?: string;
   section: PracticeListRow;
   toneIndex: number;
 }) {
@@ -160,7 +169,7 @@ function SpecialPracticeRow({
       </div>
       <SpecialPracticeProgress guestQuestionCount={guest ? section.questionCount : undefined} questionIds={section.questionIds || []} sectionId={section.id} toneIndex={toneIndex} />
       <div className="text-right">
-        {guest ? <GuestLoginButton className="primary-button min-h-11 bg-teal px-4 text-sm" message="登录后可开始答题">开始答题</GuestLoginButton> : <Link
+        {guest ? <GuestLoginButton className="primary-button min-h-11 bg-teal px-4 text-sm" message={preview ? "当前为游客体验，答题请使用自己的学习方案" : "登录后可开始答题"}>开始答题</GuestLoginButton> : <Link
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25"
           href={buildPracticeHref(courseKey, section.id)}
         >
@@ -177,11 +186,13 @@ function buildPracticeHref(courseKey: "public_subject" | "major", sectionId: str
 
 function PageLink({
   courseKey,
+  preview,
   page,
   disabled,
   children
 }: {
   courseKey: "public_subject" | "major";
+  preview?: string;
   page: number;
   disabled: boolean;
   children: ReactNode;
@@ -191,7 +202,7 @@ function PageLink({
   ) : (
     <Link
       className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-600 transition hover:border-teal/40 hover:text-teal"
-      href={buildPageHref(courseKey, page)}
+      href={withCoursePreview(buildPageHref(courseKey, page), preview)}
     >
       {children}
     </Link>

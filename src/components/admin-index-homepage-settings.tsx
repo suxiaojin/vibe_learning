@@ -1,19 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { saveIndexHomepageSection } from "@/app/sxjvbcontrol/settings/index-homepage-actions";
+import { savePolicyOption } from "@/app/sxjvbcontrol/settings/policy-option-actions";
 import type { listIndexPastExamGroups } from "@/app/_homepage/homepage-past-exam-data";
 import { AdminSettingsSectionLayout } from "@/components/admin-settings-section-layout";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { getIndexFeaturedPaperIds, indexCourseSlots, indexImageUrl, indexNavItems, indexSections, type IndexConfig, type IndexImage, type IndexSection } from "@/lib/index-homepage-config";
 import type { IndexCourseRegions, listIndexBuddyProjects } from "@/lib/index-homepage";
 import { learningPathThemes } from "@/lib/learning-path-theme";
+import { policyAdminPath, policyOptionKinds, policyProvinces } from "@/lib/policy-article-config";
+import type { listPolicyFeatureOptions, listPolicyOptions } from "@/lib/policy-articles";
 
 const imageAccept = "image/png,image/jpeg,image/webp";
 
-function Panel({ section, description, subtitle, children }: {
+function Panel({ section, description, heading, subtitle, children }: {
   section: IndexSection;
   description?: string;
+  heading?: string;
   subtitle?: string;
   children?: ReactNode;
 }) {
@@ -24,6 +30,7 @@ function Panel({ section, description, subtitle, children }: {
       <h3 className="text-lg font-black text-ink">{title}</h3>
       {description ? <p className="mt-1 text-sm text-slate-600">{description}</p> : null}
       <div className="mt-5 space-y-4">
+        {heading !== undefined ? <TextField name="title" label="栏目标题" value={heading} required /> : null}
         {subtitle !== undefined ? <TextField name="subtitle" label="副标题（留空不显示）" value={subtitle} maxLength={240} /> : null}
         {children}
       </div>
@@ -272,30 +279,77 @@ function FooterFields({ config }: { config: IndexConfig["footer"] }) {
   </div>;
 }
 
-export function AdminIndexHomepageSettings({ config, regions, papers, projects, initialSection }: {
+function PolicyOptionSettings({ options }: { options: Awaited<ReturnType<typeof listPolicyOptions>> }) {
+  return (
+    <div className="grid gap-4 xl:grid-cols-2">
+      {Object.entries(policyOptionKinds).map(([kind, title]) => (
+        <section key={kind} aria-labelledby={`policy-options-${kind}`} className="min-w-0 space-y-3 border border-slate-200 bg-white p-4 shadow-sm">
+          <h3 id={`policy-options-${kind}`} className="text-sm font-bold text-ink">{title}设置</h3>
+          {options.filter((option) => option.kind === kind).map(({ id, label }) => (
+            <form key={`${id}:${label}`} id={`policy-option-${id}`} action={savePolicyOption.bind(null, kind, id, "rename")} className="flex flex-wrap items-center gap-2">
+              <input name="label" aria-label={`修改 ${label}`} defaultValue={label} maxLength={60} required className="input min-w-32 flex-1 rounded-none" />
+              <button type="submit" name="mode" value="rename" className="secondary-button rounded-none">保存</button>
+              <ConfirmSubmitButton form={`policy-option-${id}`} formAction={savePolicyOption.bind(null, kind, id, "remove")} value="remove" formNoValidate className="secondary-button rounded-none"
+                message={`确定删除「${label}」？已有文章会保留这个标签。`}>删除</ConfirmSubmitButton>
+            </form>
+          ))}
+          <form action={savePolicyOption.bind(null, kind, null, "add")} className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            {kind === "region" ? <select name="provinceCode" aria-label="所属省份" required defaultValue="" className="input rounded-none">
+              <option value="" disabled>选择省份</option>
+              {policyProvinces.map(({ code, label }) => <option value={code} key={code}>{label}</option>)}
+            </select> : null}
+            <input name="label" aria-label={`新增${title}名称`} placeholder="输入名称" maxLength={60} required className="input min-w-32 flex-1 rounded-none" />
+            <button type="submit" name="mode" value="add" className="secondary-button rounded-none">新增</button>
+          </form>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function AdminIndexHomepageSettings({ config, regions, papers, projects, policyOptions, policyTaxonomy, initialSection }: {
   config: IndexConfig;
   regions: IndexCourseRegions;
   papers: ReturnType<typeof listIndexPastExamGroups>;
   projects: Awaited<ReturnType<typeof listIndexBuddyProjects>>;
+  policyOptions: Awaited<ReturnType<typeof listPolicyFeatureOptions>>;
+  policyTaxonomy: Awaited<ReturnType<typeof listPolicyOptions>>;
   initialSection?: string;
 }) {
   return (
     <AdminSettingsSectionLayout title="首页配置" sections={[...indexSections]} initialSection={initialSection}>
       <Panel section="header" description="设置顶部颜色与导航文字，颜色取自闯关配色。"><HeaderFields config={config.header} /></Panel>
       <Panel section="hero" description="按列表顺序展示首页轮播图片。图片支持 PNG、JPG、WebP，单张最大 5MB。"><CarouselFields config={config.hero} keepOne /></Panel>
-      <Panel section="courses" subtitle={config.courses.subtitle} description="最多展示五张卡片。空位显示占位，选中的课程按卡片顺序展示。">
+      <Panel section="courses" heading={config.courses.title} subtitle={config.courses.subtitle} description="最多展示五张卡片。空位显示占位，选中的课程按卡片顺序展示。">
         <CourseFields regions={regions} cards={config.courses.cards} />
       </Panel>
-      <Panel section="papers" subtitle={config.papers.subtitle} description="按课程勾选首页默认展示的题库，同一课程可勾选多套。公共课在左列，专业课在右列。">
+      <Panel section="papers" heading={config.papers.title} subtitle={config.papers.subtitle} description="按课程勾选首页默认展示的题库，同一课程可勾选多套。公共课在左列，专业课在右列。">
         <PaperFields groups={papers} config={config.papers} />
       </Panel>
-      <Panel section="buddy" subtitle={config.buddy.subtitle} description="勾选首页展示的公开 PDF 项目。">
+      <Panel section="buddy" heading={config.buddy.title} subtitle={config.buddy.subtitle} description="勾选首页展示的公开 PDF 项目。">
         <CheckGroups name="buddy" selected={config.buddy.projectKeys} groups={["官方项目", "AI项目"].map((group) => ({
           label: group, items: projects.filter((project) => project.group === group).map(({ key, title }) => ({ key, label: title }))
         }))} />
       </Panel>
-      <Panel section="community" subtitle={config.community.subtitle} description="上传社区截图。超过三张图片时自动轮播，留空时展示占位。"><CarouselFields config={config.community} /></Panel>
-      <Panel section="policies" subtitle={config.policies.subtitle} />
+      <Panel section="community" heading={config.community.title} subtitle={config.community.subtitle} description="上传社区截图。超过三张图片时自动轮播，留空时展示占位。"><CarouselFields config={config.community} /></Panel>
+      <div className="space-y-4">
+        <Panel section="policies" heading={config.policies.title} subtitle={config.policies.subtitle}>
+          <label className="grid gap-1 text-sm font-semibold text-slate-700">
+            首页重点推荐
+            <select className="input rounded-none" name="featuredArticleId" defaultValue={
+              policyOptions.some(({ articleId }) => articleId === config.policies.featuredArticleId)
+                ? config.policies.featuredArticleId : ""
+            }>
+              <option value="">自动推荐最新发布</option>
+              {policyOptions.map(({ articleId, title, regionOption, examYear }) => (
+                <option key={articleId} value={articleId}>{regionOption.label} · {examYear} · {title}</option>
+              ))}
+            </select>
+          </label>
+          <Link href={policyAdminPath} className="inline-block text-sm font-semibold text-teal hover:underline">管理政策资讯文章</Link>
+        </Panel>
+        <PolicyOptionSettings options={policyTaxonomy} />
+      </div>
       <Panel section="footer" description="编辑页脚文字、图片及备案链接，留空的项目可隐藏。"><FooterFields config={config.footer} /></Panel>
     </AdminSettingsSectionLayout>
   );

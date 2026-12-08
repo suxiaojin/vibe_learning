@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { CourseKnowledgeMap } from "@/components/course-knowledge-map";
 import { getCurrentUser } from "@/lib/auth";
+import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestLearningPath } from "@/lib/guest-learning";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
 import { findSyllabusPathSection, getCourseSyllabusOutline, getStudentCourseSyllabusOutline, getSyllabusSectionForStudent } from "@/lib/syllabus-learning";
@@ -19,13 +20,15 @@ const text = {
 };
 
 export default async function GuidePage({
-  params
+  params, searchParams
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ preview?: string }>;
 }) {
   const { id } = await params;
-  const user = await getCurrentUser();
-  const guest = user ? null : await getGuestLearningPath();
+  const preview = readCoursePreview((await searchParams)?.preview)?.key;
+  const user = preview ? null : await getCurrentUser();
+  const guest = user ? null : await getGuestLearningPath(false, preview);
   const access = user ? await getSyllabusSectionForStudent(user.id, id) : guest && findSyllabusPathSection(guest.groups, id);
 
   if (!access || access.locked) {
@@ -43,7 +46,7 @@ export default async function GuidePage({
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-3xl">
       <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
-        <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={`/learn/stages?course=${access.group.key}#chapter-${access.chapter.id}`}>
+        <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={withCoursePreview(`/learn/stages?course=${access.group.key}#chapter-${access.chapter.id}`, preview)}>
           <ArrowLeft size={22} />
           {text.back}
         </Link>
@@ -76,7 +79,7 @@ export default async function GuidePage({
           </div>
 
           <div className="mt-8">
-            <Link className="success-button w-52 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn/${user ? "" : "guest/"}${access.section.id}`}>
+            <Link className="success-button w-52 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={withCoursePreview(`/learn/${user ? "" : "guest/"}${access.section.id}`, preview)}>
               <Play size={18} />
               {text.start}
             </Link>

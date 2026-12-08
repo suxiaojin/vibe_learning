@@ -53,6 +53,75 @@ enum ContentStatus {
   archived
 }
 
+enum PolicyOptionKind {
+  region
+  category
+}
+
+model PolicyOption {
+  id                    String              @id @default(cuid())
+  kind                  PolicyOptionKind
+  label                 String
+  provinceCode          String?
+  isActive              Boolean             @default(true)
+  createdAt             DateTime            @default(now())
+  articleRegions        PolicyArticle[]     @relation("PolicyArticleRegion")
+  articleCategories     PolicyArticle[]     @relation("PolicyArticleCategory")
+  publicationRegions    PolicyPublication[] @relation("PolicyPublicationRegion")
+  publicationCategories PolicyPublication[] @relation("PolicyPublicationCategory")
+
+  @@unique([kind, label])
+  @@index([kind, isActive, createdAt])
+  @@map("policy_options")
+}
+
+model PolicyArticle {
+  id            String             @id @default(cuid())
+  slug          String             @unique
+  title         String
+  region        String
+  regionOption  PolicyOption       @relation("PolicyArticleRegion", fields: [region], references: [id])
+  examYear      Int
+  category      String
+  categoryOption PolicyOption      @relation("PolicyArticleCategory", fields: [category], references: [id])
+  author        String?
+  summary       String
+  body          String
+  sourceName    String?
+  sourceUrl     String?
+  revision      Int                @default(1)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  publication   PolicyPublication?
+
+  @@index([updatedAt, id])
+  @@map("policy_articles")
+}
+
+model PolicyPublication {
+  articleId   String         @id
+  article     PolicyArticle  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  title       String
+  region      String
+  regionOption PolicyOption   @relation("PolicyPublicationRegion", fields: [region], references: [id])
+  examYear    Int
+  category    String
+  categoryOption PolicyOption @relation("PolicyPublicationCategory", fields: [category], references: [id])
+  author      String?
+  summary     String
+  body        String
+  sourceName  String?
+  sourceUrl   String?
+  revision    Int
+  isPublished Boolean        @default(true)
+  publishedAt DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([isPublished, publishedAt, articleId])
+  @@index([isPublished, region, examYear, category])
+  @@map("policy_publications")
+}
+
 enum NotificationStatus {
   draft
   sent

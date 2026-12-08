@@ -48,8 +48,9 @@ export function GuestLoginButton({ children, className, label, message, wide = f
 export function GuestAccountLinks({ loginHref, registerHref }: { loginHref: string; registerHref: string }) {
   const login = useRef<HTMLAnchorElement>(null);
   const pathname = usePathname();
-  const search = useSearchParams().toString();
-  const returnTo = readStudentReturnTo(search ? `${pathname}?${search}` : pathname);
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const returnTo = searchParams.has("preview") ? "/course-center?setup=1" : readStudentReturnTo(search ? `${pathname}?${search}` : pathname);
   const accountHref = (href: string) => returnTo ? `${href}${href.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnTo)}` : href;
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, BookOpenText, Check, ChevronDown, Lock, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getLearningPathTheme, getLearningPathThemeStyle } from "@/lib/learning-path-theme";
+import { withCoursePreview } from "@/lib/course-preview";
 
 type PathPoint = {
   id: string;
@@ -32,6 +33,7 @@ type LearningPathProps = {
   };
   initialPointId?: string;
   guestMode?: boolean;
+  preview?: string;
   themeKey?: string;
   path: {
     passedCount: number;
@@ -48,7 +50,7 @@ const text = {
   questions: "\u9898"
 } as const;
 
-export function LearningPath({ course, initialPointId, guestMode = false, path, themeKey }: LearningPathProps) {
+export function LearningPath({ course, initialPointId, guestMode = false, preview, path, themeKey }: LearningPathProps) {
   const theme = getLearningPathTheme(themeKey);
   const firstActivePoint = useMemo(
     () =>
@@ -114,7 +116,7 @@ export function LearningPath({ course, initialPointId, guestMode = false, path, 
         <div className="rounded-panel border-b-8 border-[var(--challenge-strong)] bg-[var(--challenge-primary)] p-4 text-white shadow-card">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <Link className={cn("mb-1 inline-flex max-w-full items-center gap-2 text-sm font-semibold hover:text-white", theme.key === "default" ? "text-white/85" : "text-white")} href={`/learn/stages?course=${course.courseType}`}>
+              <Link className={cn("mb-1 inline-flex max-w-full items-center gap-2 text-sm font-semibold hover:text-white", theme.key === "default" ? "text-white/85" : "text-white")} href={withCoursePreview(`/learn/stages?course=${course.courseType}`, preview)}>
                 <ArrowLeft size={18} />
                 <span className="min-w-0 truncate">{course.title}</span>
               </Link>
@@ -123,7 +125,7 @@ export function LearningPath({ course, initialPointId, guestMode = false, path, 
             {activePoint ? (
               <Link
                 className={cn("inline-flex min-h-14 shrink-0 items-center gap-2 rounded-xl border border-white/25 border-b-4 border-b-black/10 px-4 text-sm font-semibold text-white transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40", theme.key === "default" ? "bg-white/10 hover:bg-white/15" : "bg-black/10 hover:bg-black/15")}
-                href={`/learn/${activePoint.id}/guide`}
+                href={withCoursePreview(`/learn/${activePoint.id}/guide`, preview)}
               >
                 <BookOpenText size={22} />
                 {text.guide}
@@ -152,7 +154,7 @@ export function LearningPath({ course, initialPointId, guestMode = false, path, 
               <div id={`point-${point.id}`} key={point.id} className={cn("relative flex w-full scroll-mt-48 justify-center", offset)}>
                 {index < path.points.length - 1 ? <div className="absolute left-1/2 top-20 h-12 w-1 -translate-x-1/2 rounded-full bg-slate-200" /> : null}
                 <Link
-                  href={locked ? "/learn" : guestMode ? `/learn/guest/${point.id}` : `/learn/${point.id}`}
+                  href={withCoursePreview(locked ? "/learn" : guestMode ? `/learn/guest/${point.id}` : `/learn/${point.id}`, preview)}
                   prefetch={guestMode ? false : undefined}
                   aria-disabled={guestMode && locked ? true : undefined}
                   tabIndex={guestMode && locked ? -1 : undefined}

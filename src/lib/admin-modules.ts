@@ -21,6 +21,7 @@ const defaultAdminModules: AdminModuleNavItem[] = [
   { key: "students", label: "学生管理", href: "/sxjvbcontrol/students", icon: "users", status: "published", sortOrder: 6, builtIn: true },
   { key: "notifications", label: "通知管理", href: "/sxjvbcontrol/notifications", icon: "bell", status: "published", sortOrder: 7, builtIn: true },
   { key: "ai-study-projects", label: "项目管理", href: "/sxjvbcontrol/ai-study-projects", icon: "project", status: "published", sortOrder: 8, builtIn: true },
+  { key: "policies", label: "政策资讯管理", href: "/sxjvbcontrol/policies", icon: "newspaper", status: "published", sortOrder: 9, builtIn: true },
   { key: "settings", label: "系统设置", href: "/sxjvbcontrol/settings", icon: "settings", status: "published", sortOrder: 99, builtIn: true },
   { key: "prompt-settings", label: "AI配置", href: "/sxjvbcontrol/prompt-settings", icon: "prompt", status: "published", sortOrder: 100, builtIn: true }
 ];

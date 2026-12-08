@@ -28,12 +28,12 @@
 }
 
 .skipLink:focus { transform: none; }
-.header { position: sticky; top: 0; z-index: 40; background: var(--dark); color: #fff; }
+.header { position: sticky; top: 0; z-index: 40; background: var(--dark, #102a24); color: #fff; font: 16px/1.6 "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
 .headerInner { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 30px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 23px; font-weight: 800; letter-spacing: -.5px; }
 .brand svg { color: #91d6bc; flex-shrink: 0; }
 .nav { align-self: stretch; min-width: 0; }
-.nav ul { display: flex; align-items: stretch; justify-content: center; height: 100%; gap: clamp(14px, 2.45vw, 36px); }
+.nav ul { display: flex; align-items: stretch; justify-content: center; height: 100%; margin: 0; padding: 0; gap: clamp(14px, 2.45vw, 36px); list-style: none; }
 .nav a { position: relative; display: grid; height: 100%; min-height: 48px; align-items: center; color: #c6d9d2; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .nav a:hover, .nav a[aria-current] { color: #fff; }
 .nav a:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
@@ -114,6 +114,7 @@
 .practiceDescription::before { width: 86%; }
 .practiceDescription::after { width: 60%; }
 .practiceActions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: auto; padding-top: 22px; }
+.practiceActions form, .practiceActions form button { width: 100%; }
 .practiceActions button { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--edge); border-radius: 7px; padding: 4px; color: var(--muted); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .practiceActions button svg { flex: 0 0 auto; color: var(--accent); }
 
@@ -135,7 +136,8 @@
 .paperEmpty { display: flex; min-height: 92px; align-items: center; justify-content: center; gap: 9px; border: 1px dashed #c9dbd2; border-radius: 11px; background: #ffffff70; padding: 10px 14px; color: var(--muted); font-size: 14px; }
 .paperEmpty svg { color: var(--accent); }
 .sectionFooter { display: flex; justify-content: flex-end; margin-top: 24px; }
-.sectionFooter button { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; padding-inline: 12px; color: var(--muted); font-size: 13px; font-weight: 650; }
+.sectionFooter :is(button, a) { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; padding-inline: 12px; color: var(--muted); font-size: 13px; font-weight: 650; }
+.sectionFooter a:hover { border-color: var(--accent); color: var(--accent); }
 
 .materialGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .materialCard { display: grid; min-height: 90px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--edge); border-radius: 14px; background: #fff; padding: 14px 17px; box-shadow: 0 3px 8px #102a240b; }
@@ -162,21 +164,39 @@
 .communityPlaceholder span:first-child { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 12px; background: #e6f4eb; color: var(--accent); }
 
 .policyLayout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 2.1fr); gap: 22px; }
-.policyFeatured { display: grid; grid-template-rows: auto 1fr; justify-items: start; border-radius: 16px; background: linear-gradient(145deg, #19574a, #102a24); padding: 28px; color: #f2faf6; box-shadow: 0 8px 20px #102a2426; }
+.policyLayout[data-has-latest="false"] { grid-template-columns: minmax(0, 1fr); }
+.policyFeatured { display: grid; grid-template-rows: auto 1fr; justify-items: start; gap: 20px; border-radius: 16px; background: linear-gradient(145deg, #19574a, #102a24); padding: 28px; color: #f2faf6; box-shadow: 0 8px 20px #102a2426; }
 .policyTag { border-radius: 999px; background: #a7dfc3; padding: 3px 11px; color: #173c2c; font-size: 12px; font-weight: 750; }
-.policyFeaturedCopy { width: 100%; align-self: center; }
-.policyFeatured h3 { margin-bottom: 14px; font-size: 23px; font-weight: 750; }
+.policyFeaturedCopy { display: grid; width: 100%; align-self: center; gap: 10px; overflow-wrap: anywhere; }
+.policyFeatured h3 { font-size: 23px; font-weight: 750; line-height: 1.4; }
+.policyFeaturedMeta { color: #b6dfcb; font-size: 13px; }
+.policyExcerpt { color: #d7e9e1; font-size: 14px; }
 .policyList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.policyCard { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; column-gap: 13px; min-height: 112px; border: 1px solid var(--edge); border-radius: 13px; background: #f8faf9; padding: 14px; box-shadow: 0 2px 6px #102a240b; }
-.policyDate { grid-row: span 2; display: grid; overflow: hidden; min-width: 46px; border: 1px solid #d5e9df; border-radius: 8px; background: #edf5f0; text-align: center; }
+.policyCard { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 13px; min-height: 98px; border: 1px solid var(--edge); border-radius: 13px; background: #f8faf9; padding: 14px; box-shadow: 0 2px 6px #102a240b; }
+.policyDate { display: grid; overflow: hidden; min-width: 46px; border: 1px solid #d5e9df; border-radius: 8px; background: #edf5f0; text-align: center; }
 .policyDate span { padding: 2px 6px; color: var(--muted); font-size: 11px; font-weight: 700; }
 .policyDate span + span { background: var(--accent); color: #fff; font-size: 13px; }
-.policyLines { display: grid; gap: 8px; align-self: center; }
-.policyLines::before, .policyLines::after { display: block; height: 7px; border-radius: 999px; background: #dce8e2; content: ""; }
-.policyLines::before { width: 82%; }
-.policyLines::after { width: 60%; }
-.policyFeatured .policyLines::before, .policyFeatured .policyLines::after { height: 9px; background: #ffffff42; }
-.policyCard .policyDetail { display: inline-flex; justify-self: end; align-self: end; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.policyCardBody { display: grid; min-width: 0; gap: 4px; }
+.policyCardBody p { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.policyCardBody h3 { overflow: hidden; font-size: 15px; font-weight: 750; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.policyLayout a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.policyEmpty { border: 1px dashed var(--edge); border-radius: 13px; padding: 24px; color: var(--muted); text-align: center; }
+
+.paperRow, .materialCard:has(a), .policyFeatured, .policyCard {
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+@media (hover: hover) {
+  .paperRow:hover, .materialCard:has(a):hover, .policyFeatured:hover, .policyCard:hover {
+    transform: translateY(-5px);
+    border-color: #64aa92;
+    box-shadow: 0 12px 24px #102a241a;
+  }
+}
+.materialCard:has(a):focus-within, .policyFeatured:focus-within, .policyCard:focus-within {
+  transform: translateY(-5px);
+  border-color: #64aa92;
+  box-shadow: 0 12px 24px #102a241a;
+}
 
 .footer { background: var(--dark); color: #e5f3ed; }
 .footerMain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(min-content, .75fr); gap: 30px; padding-block: 38px; }
@@ -200,6 +220,7 @@
   .headerInner { flex-wrap: wrap; column-gap: 16px; row-gap: 0; padding-top: 12px; }
   .nav { order: 3; width: 100%; }
   .practiceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .policyLayout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 640px) {
@@ -218,11 +239,13 @@
   .courseArt { min-height: 100px; }
   .courseArt span { width: 54px; height: 54px; border-radius: 14px; }
   .courseArt img { width: 36px; height: 36px; }
+  .policyList { grid-template-columns: minmax(0, 1fr); }
   .practiceActions { gap: 4px; padding-top: 14px; }
   .footerMain { grid-template-columns: 1fr; gap: 18px; padding-block: 25px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slide, .practiceCard, .communityTrack { transition: none; }
-  .practiceCard:hover { transform: none; }
+  .slide, .practiceCard, .communityTrack, .paperRow, .materialCard:has(a), .policyFeatured, .policyCard { transition: none; }
+  .practiceCard:hover, .paperRow:hover, .materialCard:has(a):hover, .policyFeatured:hover, .policyCard:hover,
+  .materialCard:has(a):focus-within, .policyFeatured:focus-within, .policyCard:focus-within { transform: none; }
 }

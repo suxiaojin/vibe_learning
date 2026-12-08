@@ -156,7 +156,7 @@ export function CourseCenterForm({
   const displayProfile = savedProfile || currentProfile;
   const hasSavedPlan = Boolean(displayProfile?.regionId && displayProfile.publicSubjectId && displayProfile.majorId);
   const savedPlanLabel = formatSavedPlanLabel(displayProfile);
-  const planConfirmed = confirmed || initialPlanConfirmed;
+  const planConfirmed = !guestMode && (confirmed || initialPlanConfirmed);
   const canSave = Boolean(!planConfirmed && selectedRegionId && publicSubjectId && majorId && !loadingOptions && !saving);
 
   useEffect(() => {
@@ -232,7 +232,7 @@ export function CourseCenterForm({
   }
 
   function openDrawer() {
-    if (planConfirmed && displayProfile) {
+    if ((planConfirmed || guestMode) && displayProfile) {
       const restoredOptions = includeSavedProfile(initialOptions, displayProfile);
       const restoredRegion = restoredOptions.regions.find((region) => region.id === displayProfile.regionId);
       setOptions(restoredOptions);
@@ -277,7 +277,7 @@ export function CourseCenterForm({
     if (planConfirmed) return;
 
     const planSummary = `${selectedRegion?.province || ""} ${selectedRegion?.studySystem || ""} · ${selectedPublicSubject?.name || ""} + ${selectedMajor?.name || ""}`;
-    if (!window.confirm(`请确认你的学习方案：\n${planSummary}\n\n确定后将无法更改，请仔细核对。`)) return;
+    if (!guestMode && !window.confirm(`请确认你的学习方案：\n${planSummary}\n\n确定后将无法更改，请仔细核对。`)) return;
 
     setSaving(true);
     setFeedback(null);
@@ -367,7 +367,7 @@ export function CourseCenterForm({
             <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-6 py-5">
               <div>
                 <h2 className="text-2xl font-semibold text-ink" id="course-plan-title">{planConfirmed || (guestMode && hasSavedPlan) ? "调整学习方案" : "设置学习方案"}</h2>
-                <p className="mt-1 text-sm font-medium leading-6 text-slate-500">{planConfirmed ? "可查看其他选项，当前学习方案不会改变。" : "学习方案确定后无法更改，请仔细核对地区、学制和课程。"}</p>
+                {!guestMode ? <p className="mt-1 text-sm font-medium leading-6 text-slate-500">{planConfirmed ? "可查看其他选项，当前学习方案不会改变。" : "学习方案确定后无法更改，请仔细核对地区、学制和课程。"}</p> : null}
               </div>
               <button
                 aria-label="关闭学习方案设置"
@@ -426,7 +426,7 @@ export function CourseCenterForm({
                 </fieldset>
 
                 <div className="rounded-panel border border-teal/20 bg-teal/5 px-5 py-4">
-                  <p className="text-xs font-semibold uppercase text-teal">{planConfirmed ? "查看的学习方案（不会保存）" : "即将确定的学习方案"}</p>
+                  <p className="text-xs font-semibold uppercase text-teal">{guestMode ? "当前选择的学习方案" : planConfirmed ? "查看的学习方案（不会保存）" : "即将确定的学习方案"}</p>
                   <p className="mt-2 font-semibold text-ink">{selectedRegion?.province || "待选择"}-{selectedRegion?.studySystem || "待选择"}</p>
                   <p className="mt-1 text-sm font-medium text-slate-600">{selectedPublicSubject?.name || "待选择公共课"} + {selectedMajor?.name || "待选择专业课"}</p>
                 </div>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { guestLearningCookie, guestLearningCookieOptions, isGuestLearningToken } from "@/lib/guest-session-cookie";
+import { guestChallengeQuotaCookie, guestLearningCookie, guestLearningCookieOptions, isGuestLearningToken } from "@/lib/guest-session-cookie";
 
 type AppSurface = "all" | "student" | "admin";
 
@@ -47,16 +47,23 @@ function notFound(pathname: string) {
 
 function studentResponse(request: NextRequest) {
   if (request.method !== "GET" || !guestPagePattern.test(request.nextUrl.pathname) ||
-      isPublicAsset(request.nextUrl.pathname) || request.cookies.has("vl_session") ||
-      isGuestLearningToken(request.cookies.get(guestLearningCookie)?.value) ||
+      isPublicAsset(request.nextUrl.pathname) ||
       request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch") {
     return NextResponse.next();
   }
 
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  request.cookies.set(guestLearningCookie, token);
+  const loggedIn = request.cookies.has("vl_session");
+  const isGuestChallenge = /^\/learn\/guest\/[^/]+\/?$/.test(request.nextUrl.pathname) &&
+    (!loggedIn || request.nextUrl.searchParams.has("preview"));
+  const needed = [
+    ...(!loggedIn && !isGuestLearningToken(request.cookies.get(guestLearningCookie)?.value) ? [guestLearningCookie] : []),
+    ...(isGuestChallenge && !isGuestLearningToken(request.cookies.get(guestChallengeQuotaCookie)?.value) ? [guestChallengeQuotaCookie] : [])
+  ];
+  if (!needed.length) return NextResponse.next();
+  const tokens = needed.map((name) => ({ name, token: Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("") }));
+  for (const { name, token } of tokens) request.cookies.set(name, token);
   const response = NextResponse.next({ request: { headers: request.headers } });
-  response.cookies.set(guestLearningCookie, token, guestLearningCookieOptions());
+  for (const { name, token } of tokens) response.cookies.set(name, token, guestLearningCookieOptions());
   return response;
 }
 

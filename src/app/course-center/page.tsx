@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { readStudentReturnTo, readTrialSelection } from "@/lib/trial-course-selection";
 
 export default async function CourseCenterPage({ searchParams }: {
-  searchParams?: Promise<{ trialRegion?: string; trialMajor?: string; trialSubject?: string; returnTo?: string }>;
+  searchParams?: Promise<{ trialRegion?: string; trialMajor?: string; trialSubject?: string; returnTo?: string; setup?: string }>;
 }) {
   const user = await getCurrentUser();
   if (user) await tryClaimGuestLearning(user.id);
@@ -108,7 +108,7 @@ export default async function CourseCenterPage({ searchParams }: {
         mathPapers={mathPapers}
         majorIconUrl={majorIconUrl}
         planConfirmed={Boolean(planState?.foundationPlanConfirmedAt || (guestPlan?.regionId && guestPlan.majorId && guestPlan.publicSubjectId))}
-        initialDrawerOpen={user ? !learningPath?.completed && !planState?.foundationPlanConfirmedAt : !guestPlan?.publicSubjectId}
+        initialDrawerOpen={params?.setup === "1" || (user ? !learningPath?.completed && !planState?.foundationPlanConfirmedAt : !guestPlan?.publicSubjectId)}
       />
     </StudentPageShell>
   );

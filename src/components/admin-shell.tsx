@@ -12,6 +12,7 @@ import {
   LogOut,
   MapPinned,
   MessageSquareText,
+  Newspaper,
   Settings,
   UsersRound
 } from "lucide-react";
@@ -25,6 +26,7 @@ const iconMap = {
   dashboard: LayoutDashboard,
   graduation: GraduationCap,
   map: MapPinned,
+  newspaper: Newspaper,
   prompt: MessageSquareText,
   project: BookOpenCheck,
   settings: Settings,

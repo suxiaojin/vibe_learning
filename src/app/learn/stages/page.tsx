@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, BookOpenText, ChevronDown, Lock, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { getCurrentUser } from "@/lib/auth";
+import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestLearningPath } from "@/lib/guest-learning";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
 import { getStudentLearningPath, selectSyllabusPathGroup, type SyllabusPathGroup } from "@/lib/syllabus-learning";
@@ -46,13 +47,15 @@ function getCurrentChapterId(group: SyllabusPathGroup | null) {
 export default async function StagesPage({
   searchParams
 }: {
-  searchParams?: Promise<{ course?: string }>;
+  searchParams?: Promise<{ course?: string; preview?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const account = await getCurrentUser();
   const params = await searchParams;
+  const preview = readCoursePreview(params?.preview)?.key;
+  const user = preview ? null : account;
   const [group, settings] = await Promise.all([
     user ? getStudentLearningPath(user.id, params?.course).then((path) => path.selectedGroup)
-      : getGuestLearningPath().then((path) => selectSyllabusPathGroup(path?.groups || [], params?.course)),
+      : getGuestLearningPath(false, preview).then((path) => selectSyllabusPathGroup(path?.groups || [], params?.course)),
     getSystemSettings(["learningPathTheme"])
   ]);
   const currentChapterId = getCurrentChapterId(group);
@@ -60,7 +63,7 @@ export default async function StagesPage({
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-3xl">
       <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
-        <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={group ? `/learn?course=${group.key}` : "/learn"}>
+        <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={withCoursePreview(group ? `/learn?course=${group.key}` : "/learn", preview)}>
           <ArrowLeft size={22} />
           {text.back}
         </Link>
@@ -105,7 +108,7 @@ export default async function StagesPage({
                                 {text.guide}
                               </button>
                             ) : (
-                              <Link className="secondary-button shrink-0 px-3 hover:border-[var(--challenge-accent)] hover:text-[var(--challenge-accent)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn/${chapter.sections[0].id}/guide`}>
+                              <Link className="secondary-button shrink-0 px-3 hover:border-[var(--challenge-accent)] hover:text-[var(--challenge-accent)] focus-visible:ring-[var(--challenge-ring)]" href={withCoursePreview(`/learn/${chapter.sections[0].id}/guide`, preview)}>
                                 <BookOpenText size={18} />
                                 {text.guide}
                               </Link>
@@ -120,12 +123,12 @@ export default async function StagesPage({
                           </div>
                           <div className="mt-7">
                             {completed ? (
-                              <Link className="secondary-button w-48 hover:border-[var(--challenge-accent)] hover:text-[var(--challenge-accent)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn?course=${group.key}&chapter=${chapter.id}`}>
+                              <Link className="secondary-button w-48 hover:border-[var(--challenge-accent)] hover:text-[var(--challenge-accent)] focus-visible:ring-[var(--challenge-ring)]" href={withCoursePreview(`/learn?course=${group.key}&chapter=${chapter.id}`, preview)}>
                                 <RotateCcw size={18} />
                                 {text.review}
                               </Link>
                             ) : current ? (
-                              <Link className="success-button w-64 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={`/learn?course=${group.key}&chapter=${chapter.id}`}>{text.current}</Link>
+                              <Link className="success-button w-64 bg-[var(--challenge-primary)] hover:bg-[var(--challenge-strong)] focus-visible:ring-[var(--challenge-ring)]" href={withCoursePreview(`/learn?course=${group.key}&chapter=${chapter.id}`, preview)}>{text.current}</Link>
                             ) : (
                               <button className="secondary-button w-64 text-slate-400" type="button" disabled>{text.locked}</button>
                             )}

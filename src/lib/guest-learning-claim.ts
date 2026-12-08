@@ -1,16 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { clearGuestLearningCookie, getGuestAttempts, lockGuestLearning, readGuestSessionId } from "@/lib/guest-learning";
+import { clearGuestLearningCookie, clearGuestPreviewCookies, getGuestAttempts, lockGuestLearning, readGuestPreviewSessionIds, readGuestSessionId } from "@/lib/guest-learning";
 import { prisma } from "@/lib/prisma";
 import { grantDailyActiveReward } from "@/lib/rewards";
 
 export async function tryClaimGuestLearning(userId: string, clearCookie = false) {
   const guestId = await readGuestSessionId();
-  if (!guestId) return;
+  const previewIds = clearCookie ? await readGuestPreviewSessionIds() : [];
+  const ids = [...new Set([...(guestId ? [guestId] : []), ...previewIds])];
+  if (!ids.length) return;
 
   try {
-    await prisma.$transaction((db) => claimGuestLearning(db, guestId, userId), { timeout: 20_000 });
-    if (clearCookie) await clearGuestLearningCookie();
+    await prisma.$transaction(async (db) => { for (const id of ids) await claimGuestLearning(db, id, userId); }, { timeout: 20_000 });
+    if (clearCookie) {
+      await clearGuestLearningCookie();
+      await clearGuestPreviewCookies();
+    }
   } catch (error) {
     console.error("Failed to sync guest learning progress", error);
   }

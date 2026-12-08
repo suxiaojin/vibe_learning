@@ -26,7 +26,7 @@ export default async function MathPastExamsPage() {
     }
   }) : [];
   const guest = user ? null : await getGuestFoundationProfile();
-  const guestPapers = guest ? await listPastExamSummaries(henanMathPastExamScope({
+  const guestPapers = guest?.profile.majorId ? await listPastExamSummaries(henanMathPastExamScope({
     regionId: guest.profile.regionId,
     majorId: guest.profile.majorId
   })) : [];
