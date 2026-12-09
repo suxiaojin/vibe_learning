@@ -41,7 +41,7 @@ export default async function PreviewPolicyArticle({ params, searchParams }: {
         )}
       </header>
       {error === "stale" ? <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">草稿已有更新。请核对下方最新预览后再发布。</p> : null}
-      <PolicyArticleContent article={article} />
+      <PolicyArticleContent article={article} publishedAt={article.publishedAt} />
     </div>
   );
 }

@@ -1,7 +1,9 @@
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
 import { OfficialStudyMaterialViewer } from "@/components/ai-study/official-study-material-viewer";
 import { StudentSidebar } from "@/components/student-sidebar";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { getPublicStudyEntry } from "@/lib/public-study-entry";
 import { ProjectPurchasePage } from "@/components/ai-study/project-purchase-page";
 import { getStudyProjectOffer, StudyProjectAccessError } from "@/lib/study-project-access";
 import {
@@ -16,12 +18,18 @@ export default async function OfficialStudyMaterialPage({
 }: {
   params: Promise<{ materialId: string }>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
   const { materialId } = await params;
+  const entry = await getPublicStudyEntry("official", materialId, user?.id);
+  if (entry.action === "login") redirect(`/login?returnTo=${encodeURIComponent(entry.href)}`);
+  if (entry.action === "setup" || entry.action === "mismatch") return <main className="mx-auto max-w-3xl p-8"><h1 className="text-xl font-bold">{entry.action === "setup" ? "请先设置学习方案" : "资料不在当前学习方案范围内"}</h1><Link className="primary-button mt-5 inline-flex" href={entry.action === "setup" ? `/course-center?setup=1&returnTo=${encodeURIComponent(entry.href)}` : "/study-buddy"}>{entry.action === "setup" ? "设置学习方案" : "返回学习搭子"}</Link></main>;
+  if (entry.action === "unavailable") notFound();
   try {
-    const offer = await getStudyProjectOffer(user.id, "official", materialId);
-    if (offer.requiresPurchase) return <ProjectPurchasePage offer={offer} />;
-    const material = await getPublicOfficialStudyMaterial(materialId, user.id);
+    if (user) {
+      const offer = await getStudyProjectOffer(user.id, "official", materialId).catch((error) => { if (error instanceof StudyProjectAccessError) return null; throw error; });
+      if (offer?.requiresPurchase) return <ProjectPurchasePage offer={offer} />;
+    }
+    const material = await getPublicOfficialStudyMaterial(materialId, user?.id);
     return (
       <main className="min-h-dvh bg-[#f8fafc] text-[#111827] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
         <StudentSidebar active="study-buddy" />
@@ -30,7 +38,7 @@ export default async function OfficialStudyMaterialPage({
             backHref="/study-buddy"
             backTitle="返回学习搭子"
             fileUrl={"/api/study-materials/" + material.id + "/file"}
-            readingProgressEndpoint={"/api/study-materials/" + material.id + "/reading-progress"}
+            readingProgressEndpoint={user ? "/api/study-materials/" + material.id + "/reading-progress" : undefined}
             material={material}
           />
         </section>

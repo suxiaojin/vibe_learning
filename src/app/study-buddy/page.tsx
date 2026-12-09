@@ -5,12 +5,11 @@ import type { OfficialStudyMaterialCardItem } from "@/components/ai-study/offici
 import { StudyBuddyHeroTitle } from "@/components/ai-study/study-buddy-hero-title";
 import { StudentSidebar } from "@/components/student-sidebar";
 import { getCurrentUser } from "@/lib/auth";
-import { getGuestFoundationProfile } from "@/lib/guest-learning";
+import { hasCompletedFoundationProfile } from "@/lib/foundation";
 import { listAiStudyProjects, listGuestPublicAiStudyProjects, listPublicAiStudyProjects } from "@/lib/ai-study";
 import { listPublicOfficialStudyMaterials } from "@/lib/official-study-materials";
 import { getSystemSettings } from "@/lib/system-settings";
 import { prisma } from "@/lib/prisma";
-import { publicOfficialMaterialScope } from "@/lib/study-project-access";
 import { groupCompletedOwnedAiStudyProjects, groupPublicAiStudyProjects, originalAiStudyProjectTitle } from "@/lib/ai-study-public-catalog";
 
 const errorMessages: Record<string, string> = {
@@ -31,7 +30,7 @@ export default async function StudyBuddyPage({
   searchParams?: Promise<{ error?: string }>;
 }) {
   const user = await getCurrentUser();
-  const guest = user ? null : await getGuestFoundationProfile();
+  const completed = user ? await hasCompletedFoundationProfile(user.id) : false;
   const params = await searchParams;
   const [settings, projects, publicProjects, guestProjects, officialMaterials] = await Promise.all([
     getSystemSettings([
@@ -43,8 +42,8 @@ export default async function StudyBuddyPage({
     user ? listAiStudyProjects(user.id) : [],
     user ? listPublicAiStudyProjects() : [],
     user ? [] : listGuestPublicAiStudyProjects(),
-    user ? listPublicOfficialStudyMaterials({ userId: user.id }) : prisma.officialStudyMaterial.findMany({
-      where: publicOfficialMaterialScope(guest?.profile || null),
+    user && completed ? listPublicOfficialStudyMaterials({ userId: user.id }) : prisma.officialStudyMaterial.findMany({
+      where: { visibility: "public", fileStatus: "ready", deletedAt: null },
       orderBy: [{ sortOrder: "desc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
       select: { id: true, title: true, description: true, tag: true, diamondPrice: true, fileType: true, fileSizeBytes: true }
     })
@@ -85,7 +84,7 @@ export default async function StudyBuddyPage({
           ) : null}
 
           <ProjectSection emptyText={user ? "还没有上传资料，点击上方按钮导入第一份学习资料。" : "登录后查看你导入的学习资料。"} projects={projects} title="我的项目" />
-          {user ? <PublicProjectSection aiProjects={publicProjects} materials={officialMaterials} userId={user.id} /> :
+          {user ? <PublicProjectSection aiProjects={publicProjects} materials={officialMaterials} userId={user.id} unrestrictedEntry={!completed} /> :
             <AiStudyProjectSection emptyText="暂无公开项目。" enableTagFilter guest loadMoreStep={10} title="公开项目" projects={[
               ...buildOfficialItems(officialMaterials),
               ...groupPublicAiStudyProjects(guestProjects).map(({ project, unified }) => ({
@@ -144,11 +143,13 @@ async function ProjectSection({
 async function PublicProjectSection({
   aiProjects,
   materials,
-  userId
+  userId,
+  unrestrictedEntry
 }: {
   aiProjects: PublicProject[];
   materials: OfficialMaterial[];
   userId: string;
+  unrestrictedEntry: boolean;
 }) {
   const purchases = await prisma.studyProjectPurchase.findMany({
     where: {
@@ -177,6 +178,7 @@ async function PublicProjectSection({
       emptyText="暂无公开项目。"
       enableTagFilter
       loadMoreStep={10}
+      unrestrictedEntry={unrestrictedEntry}
       projects={[...officialItems, ...aiItems]}
       title="公开项目"
     />

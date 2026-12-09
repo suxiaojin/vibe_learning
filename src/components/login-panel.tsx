@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { BookOpenCheck, Eye, EyeOff, Gift, GraduationCap, Lock, Mail, Sparkles, Trophy, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
-import { SiteFooterLinks } from "@/components/site-footer-links";
 import type { PublicSystemSettings } from "@/lib/system-settings";
 import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
@@ -419,9 +418,6 @@ export function LoginPanel({
           </form>
         )}
       </div>
-      <footer className="px-4 pb-3">
-        <SiteFooterLinks />
-      </footer>
     </div>
   );
 }

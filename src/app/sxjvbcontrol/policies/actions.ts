@@ -4,22 +4,23 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { policyAdminPath, policyArticleSchema, policyIndexPath } from "@/lib/policy-article-config";
+import { parsePolicyDateTime, policyAdminPath, policyArticleSchema, policyDateTimeInput, policyIndexPath } from "@/lib/policy-article-config";
 import { prisma } from "@/lib/prisma";
 
 export async function savePolicyDraft(id: string | null, revision: number, _state: string, form: FormData) {
   await requireAdmin();
   const parsed = policyArticleSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return "请检查标题、考试年度、摘要、正文及来源链接。";
+  if (!parsed.success) return "请检查标题、考试年度、发布时间、摘要、正文及来源链接。";
 
   const { author, sourceName, sourceUrl, ...fields } = parsed.data;
-  const data = { ...fields, author: author || null, sourceName: sourceName || null, sourceUrl: sourceUrl || null };
+  const data = { ...fields, publishedAt: parsePolicyDateTime(fields.publishedAt)!, author: author || null, sourceName: sourceName || null, sourceUrl: sourceUrl || null };
   const [current, options] = await Promise.all([
-    id ? prisma.policyArticle.findUnique({ where: { id }, select: { region: true, category: true } }) : null,
+    id ? prisma.policyArticle.findUnique({ where: { id }, select: { region: true, category: true, publishedAt: true } }) : null,
     prisma.policyOption.findMany({
       where: { id: { in: [data.region, data.category] } }, select: { id: true, kind: true, isActive: true }
     })
   ]);
+  if (current && policyDateTimeInput(current.publishedAt) === fields.publishedAt) data.publishedAt = current.publishedAt;
   if (!options.some((option) => option.kind === "region" && option.id === data.region && (option.isActive || option.id === current?.region)) ||
       !options.some((option) => option.kind === "category" && option.id === data.category && (option.isActive || option.id === current?.category))) {
     return "请选择可用的地区与考试和分类。";

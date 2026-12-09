@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import { AiStudyProjectLearningView } from "@/components/ai-study/project-learning-view";
 import { StudyPartPicker } from "@/components/ai-study/study-part-picker";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { guestStudyViewerId, accessibleAiStudyProjectWhere } from "@/lib/study-project-access";
+import { getPublicStudyEntry } from "@/lib/public-study-entry";
 import { ProjectPurchasePage } from "@/components/ai-study/project-purchase-page";
-import { accessibleAiStudyProjectWhere, getStudyProjectOffer, StudyProjectAccessError } from "@/lib/study-project-access";
+import { getStudyProjectOffer, StudyProjectAccessError } from "@/lib/study-project-access";
 import { originalAiStudyProjectTitle } from "@/lib/ai-study-public-catalog";
 import { prisma } from "@/lib/prisma";
 import {
@@ -19,9 +21,33 @@ export default async function StudyBuddyProjectPage({
   params: Promise<{ projectId: string }>;
   searchParams?: Promise<{ node?: string; error?: string; selectPart?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await getCurrentUser();
   const { projectId } = await params;
   const query = await searchParams;
+
+  if (!user) {
+    const entry = await getPublicStudyEntry("ai", projectId);
+    if (entry.action === "login") redirect(`/login?returnTo=${encodeURIComponent(entry.href)}`);
+    if (entry.action !== "open") redirect("/study-buddy?error=project_not_found");
+    try {
+      const [project, nodes] = await Promise.all([
+        getAiStudyProject(guestStudyViewerId, projectId),
+        listAiStudyProjectNodes(guestStudyViewerId, projectId)
+      ]);
+      const canonicalId = project.canonicalProjectId || project.id;
+      const parts = await prisma.aiStudyProject.findMany({
+        where: { AND: [accessibleAiStudyProjectWhere(guestStudyViewerId), { OR: [{ id: canonicalId }, { canonicalProjectId: canonicalId }] }] },
+        orderBy: [{ partIndex: "asc" }, { createdAt: "asc" }],
+        select: { id: true, title: true, partIndex: true }
+      });
+      return <AiStudyProjectLearningView backHref="/study-buddy" backTitle="返回学习搭子" mode="guest"
+        headerAccessory={parts.length > 1 ? <nav className="flex max-w-[40vw] gap-2 overflow-x-auto" aria-label="资料分册">{parts.map((part) => <a className="whitespace-nowrap rounded bg-white px-2 py-1 text-xs" href={`/study-buddy/${part.id}`} key={part.id} aria-current={part.id === projectId ? "page" : undefined}>第 {part.partIndex || 1} 部分</a>)}</nav> : undefined}
+        nodeHrefBase={`/study-buddy/${project.id}`} nodes={nodes} project={project} requestedNodeId={query?.node} viewerUserId={guestStudyViewerId} />;
+    } catch (error) {
+      if (formatAiStudyError(error)?.status === 404) redirect("/study-buddy?error=project_not_found");
+      throw error;
+    }
+  }
 
   let project: Awaited<ReturnType<typeof getAiStudyProject>>;
   let nodes: Awaited<ReturnType<typeof listAiStudyProjectNodes>>;

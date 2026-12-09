@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
-import { getStudentFoundationProfile } from "@/lib/foundation";
+import { hasCompletedFoundationProfile } from "@/lib/foundation";
 import { getGuestPlanSelection, startCoursePreview } from "@/lib/guest-learning";
 import { getIndexConfig } from "@/lib/index-homepage";
 
@@ -14,7 +14,14 @@ export async function POST(request: Request) {
   if (!config.courses.cards.some(({ key }) => key === selected.key)) return new Response(null, { status: 404 });
 
   const user = await getCurrentUser();
-  const plan = user ? await getStudentFoundationProfile(user.id) : await getGuestPlanSelection();
+  if (user) {
+    const path = await hasCompletedFoundationProfile(user.id)
+      ? target === "challenge" ? "/learn" : "/mock-tests/special"
+      : "/course-center?setup=1";
+    return new Response(null, { status: 303, headers: { Location: path } });
+  }
+
+  const plan = await getGuestPlanSelection();
   const samePlan = plan?.regionId === selected.regionId && Boolean(plan.majorId && plan.publicSubjectId) &&
     (selected.kind === "major" ? plan.majorId : plan.publicSubjectId) === selected.ownerId;
   const course = selected.kind === "major" ? "major" : "public_subject";

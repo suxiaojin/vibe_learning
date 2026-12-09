@@ -11,6 +11,7 @@ export const policyArticleSchema = z.object({
   region: policyOptionIdSchema,
   examYear: policyYearSchema,
   category: policyOptionIdSchema,
+  publishedAt: z.string().refine((value) => parsePolicyDateTime(value) !== null),
   author: z.string().trim().max(80).default(""),
   summary: z.string().trim().max(240).default(""),
   body: z.string().trim().min(1).max(60000),
@@ -89,4 +90,15 @@ export function policyDateLabel(date: Date) {
 
 export function policyDateTimeLabel(date: Date) {
   return policyDateTime.format(date);
+}
+
+export function policyDateTimeInput(date: Date) {
+  return policyDateTimeLabel(date).replace(" ", "T");
+}
+
+export function parsePolicyDateTime(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}:00+08:00`);
+  if (Number.isNaN(date.getTime()) || policyDateTimeInput(date) !== value) return null;
+  return date;
 }

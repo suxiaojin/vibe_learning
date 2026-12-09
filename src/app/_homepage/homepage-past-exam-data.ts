@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { indexCourseKey } from "@/lib/index-homepage-config";
 
-type PaperSummary = { id: string; title: string; year: number | null };
+type PaperSummary = { id: string; title: string; year: number | null; diamondPrice: number };
 
 function courseWithPapers(id: string, name: string, papersByCourse: Map<string, PaperSummary[]>) {
   const papers = papersByCourse.get(id);
@@ -28,7 +28,7 @@ export async function getHomepagePastExamCatalog() {
       examPapers: {
         where: { paperType: "real_exam", status: "published", isCrossRegionCopy: false },
         orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { id: "asc" }],
-        select: { id: true, title: true, year: true, ownerType: true, publicSubjectId: true, majorId: true }
+        select: { id: true, title: true, year: true, diamondPrice: true, ownerType: true, publicSubjectId: true, majorId: true }
       }
     }
   });

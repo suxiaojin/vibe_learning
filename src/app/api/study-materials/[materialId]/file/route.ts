@@ -11,12 +11,9 @@ type RouteContext = { params: Promise<{ materialId: string }> };
 
 export async function GET(request: Request, context: RouteContext) {
   const user = await getCurrentUser();
-  if (!user) {
-    return jsonError("请先登录。", 401, "AUTH_REQUIRED");
-  }
   try {
     const { materialId } = await context.params;
-    const material = await getPublicOfficialStudyMaterial(materialId, user.id);
+    const material = await getPublicOfficialStudyMaterial(materialId, user?.id);
     const download = new URL(request.url).searchParams.get("download") === "1";
     return createOfficialStudyMaterialFileResponse(material, { download, admin: false });
   } catch (error) {

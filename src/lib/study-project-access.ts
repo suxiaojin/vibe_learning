@@ -26,7 +26,26 @@ export class StudyProjectAccessError extends Error {
   }
 }
 
+export const guestStudyViewerId = "__public_guest_viewer__";
+
 export function accessibleAiStudyProjectWhere(userId: string): Prisma.AiStudyProjectWhereInput {
+  if (userId === guestStudyViewerId) {
+    return {
+      deletedAt: null,
+      visibility: "public",
+      OR: [
+        { canonicalProjectId: null, diamondPrice: 0, OR: [
+          { status: "ready" },
+          { partProjects: { some: { deletedAt: null } }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } }
+        ] },
+        { canonicalProjectId: { not: null }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } },
+          canonicalProject: { is: { deletedAt: null, visibility: "public", diamondPrice: 0, OR: [
+            { status: "ready" },
+            { partProjects: { some: { deletedAt: null } }, learningReadyAt: { not: null }, tasks: { some: { type: "generate_cards", status: "succeeded" } } }
+          ] } } }
+      ]
+    };
+  }
   return {
     deletedAt: null,
     OR: [

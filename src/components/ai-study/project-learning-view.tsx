@@ -63,7 +63,7 @@ type AiStudyProjectLearningViewProps = {
   backTitle: string;
   displayTitle?: string;
   headerAccessory?: ReactNode;
-  mode?: "student" | "admin-preview";
+  mode?: "student" | "admin-preview" | "guest";
   nodeHrefBase: string;
   nodes: NodeListItem[];
   partResume?: { storageKey: string; validPartIds: string[] };
@@ -100,7 +100,7 @@ export async function AiStudyProjectLearningView({
   const card = nodeDetail?.card || null;
   const selectedNodeTitle = nodeDetail?.title || selectedNode?.title || project.title;
   const selectedNodeSummary = nodeDetail?.summary || selectedNodeRecord?.summary || "";
-  const readOnly = mode === "admin-preview";
+  const readOnly = mode !== "student";
 
   return (
     <main className="min-h-dvh bg-[#f5f6f8] text-[#111827]">
@@ -243,7 +243,7 @@ export async function AiStudyProjectLearningView({
                   {nodeDetail.sourceChunks.map(chunk=>(
                     <details key={chunk.id} open>
                       <summary className="text-sm text-slate-500">{chunk.pageNumber?`第${chunk.pageNumber}页`:"来源片段"}</summary>
-                      {mode === "student" && chunk.sourceId ? chunk.visualPageNumbers.map((pageNumber) => (
+                      {mode !== "admin-preview" && chunk.sourceId ? chunk.visualPageNumbers.map((pageNumber) => (
                         <AiStudySourcePagePreview
                           key={`${chunk.id}:${pageNumber}`}
                           pageNumber={pageNumber}

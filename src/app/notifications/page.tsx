@@ -565,6 +565,7 @@ function NotificationDetailPanel({
           <span className="mx-auto grid size-16 place-items-center rounded-lg bg-slate-100 text-slate-300">
             <Inbox size={32} />
           </span>
+          <p className="mt-4 text-sm font-semibold text-slate-500">请选择消息查看详情</p>
         </div>
       </div>
     );

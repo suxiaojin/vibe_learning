@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Bell, BookMarked, Gem, GraduationCap, HelpCircle, LogOut, MoreHorizontal, Settings, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { Bell, BookMarked, Gem, GraduationCap, HelpCircle, Home, MoreHorizontal, Settings, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
 import { StudentSidebarAvatar } from "@/components/student-sidebar-avatar";
 import { getCurrentUser } from "@/lib/auth";
@@ -29,7 +29,7 @@ const text = {
   notifications: "\u901a\u77e5",
   settings: "\u8bbe\u7f6e",
   help: "\u5e2e\u52a9\u4e2d\u5fc3",
-  logout: "\u9000\u51fa\u767b\u5f55"
+  homepage: "网站首页"
 };
 
 export async function StudentSidebar({
@@ -70,9 +70,7 @@ export async function StudentSidebar({
               {user && <>
                 <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/notifications">{text.notifications}</Link>
                 <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/settings?tab=blocked-users">{text.settings}</Link>
-                <form action="/api/auth/logout" method="post">
-                  <button className="w-full rounded px-2 py-2 text-left hover:bg-slate-50" type="submit">{text.logout}</button>
-                </form>
+                <Link className="rounded px-2 py-2 hover:bg-slate-50" href="/index" prefetch={false}>{text.homepage}</Link>
               </>}
             </div>
           </details>
@@ -237,12 +235,10 @@ function MoreMenu({ active, guest, icon, unreadChangelog }: { active: boolean; g
             <span className="flex items-center gap-3"><HelpCircle size={18} />{text.help}</span>
             {unreadChangelog ? <span aria-label="有未读更新日志" className="size-2 shrink-0 rounded-full bg-coral" /> : null}
           </Link>
-          {!guest && <form action="/api/auth/logout" method="post">
-            <button className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" type="submit">
-              <LogOut size={18} />
-              {text.logout}
-            </button>
-          </form>}
+          {!guest && <Link className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/index" prefetch={false}>
+            <Home size={18} />
+            {text.homepage}
+          </Link>}
         </div>
       </div>
     </div>

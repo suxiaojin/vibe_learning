@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { getSystemSettings } from "@/lib/system-settings";
 import { prisma } from "@/lib/prisma";
+import { getRegionMajorName } from "@/lib/region-major-name";
 import { indexCourseKey, indexDefaults, readIndexSection, type IndexConfig } from "@/lib/index-homepage-config";
 
 export async function getIndexConfig(): Promise<IndexConfig> {
@@ -19,6 +20,40 @@ export async function getIndexConfig(): Promise<IndexConfig> {
     policies: readIndexSection(content, "policies") ?? indexDefaults.policies,
     footer: readIndexSection(content, "footer") ?? { ...indexDefaults.footer, email: customerServiceEmail }
   };
+}
+
+export const indexCommunityStudentWhere = { role: "student", status: "active" } satisfies Prisma.UserWhereInput;
+
+export async function listIndexCommunityMembers(members: IndexConfig["community"]["members"]) {
+  if (!members.length) return [];
+  const users = await prisma.user.findMany({
+    where: { ...indexCommunityStudentWhere, id: { in: members.map(({ userId }) => userId) } },
+    select: {
+      id: true,
+      username: true,
+      studentProfile: {
+        select: {
+          nickname: true, avatarImage: true, avatarColor: true, regionId: true,
+          region: { select: { name: true } },
+          major: { select: { name: true, regions: { select: { regionId: true, displayName: true } } } }
+        }
+      }
+    }
+  });
+  const byId = new Map(users.map((user) => [user.id, user]));
+  return members.flatMap(({ userId, reason }) => {
+    const user = byId.get(userId);
+    if (!user) return [];
+    const profile = user.studentProfile;
+    return [{
+      id: user.id,
+      nickname: profile?.nickname || user.username,
+      avatarImage: profile?.avatarImage,
+      avatarColor: profile?.avatarColor,
+      regionMajor: [profile?.region?.name, getRegionMajorName(profile)].filter(Boolean).join(" · "),
+      reason
+    }];
+  });
 }
 
 export async function listIndexCourseRegions(regionIds?: string[]) {

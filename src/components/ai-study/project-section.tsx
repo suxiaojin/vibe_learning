@@ -51,13 +51,14 @@ type AiStudyProjectSectionProps = {
   enableTagFilter?: boolean;
   guest?: boolean;
   loadMoreStep?: number;
+  unrestrictedEntry?: boolean;
 };
 
 type ProjectFilter = { kind: "all" } | { kind: "purchased" } | { kind: "tag"; key: string };
 
 const initialProjectCount = 10;
 
-export function AiStudyProjectSection({ title, projects, emptyText, enableTagFilter = false, guest = false, loadMoreStep }: AiStudyProjectSectionProps) {
+export function AiStudyProjectSection({ title, projects, emptyText, enableTagFilter = false, guest = false, loadMoreStep, unrestrictedEntry = false }: AiStudyProjectSectionProps) {
   const [activeFilter, setActiveFilter] = useState<ProjectFilter>({ kind: "all" });
   const [visibleCount, setVisibleCount] = useState(initialProjectCount);
   const tagFilters = enableTagFilter ? buildTagFilters(projects) : [];
@@ -111,7 +112,7 @@ export function AiStudyProjectSection({ title, projects, emptyText, enableTagFil
             <AiStudyProjectCard contentOverview={project.description} diamondPrice={project.diamondPrice} guest
               id={project.id} key={`project-${project.id}`} status="ready" title={project.title} />
           ) : project.kind === "official-material" ? (
-            <OfficialStudyMaterialCard guest={guest} key={`material-${project.id}`} material={project} />
+            <OfficialStudyMaterialCard guest={guest} unrestrictedEntry={unrestrictedEntry} key={`material-${project.id}`} material={project} />
           ) : (
             <AiStudyProjectCard
               key={`project-${project.id}`}

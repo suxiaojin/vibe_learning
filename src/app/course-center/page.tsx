@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { CourseCenterForm, type CourseCenterOverview } from "@/components/course-center-form";
-import { SiteFooterLinks } from "@/components/site-footer-links";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { getCurrentUser } from "@/lib/auth";
 import { getFoundationOptions } from "@/lib/foundation";
@@ -95,7 +94,7 @@ export default async function CourseCenterPage({ searchParams }: {
   }
 
   return (
-    <StudentPageShell active="course-center" maxWidthClassName="max-w-[1280px]" footer={<SiteFooterLinks />}>
+    <StudentPageShell active="course-center" maxWidthClassName="max-w-[1280px]">
       <CourseCenterForm
         guestMode={!user}
         returnTo={returnTo}

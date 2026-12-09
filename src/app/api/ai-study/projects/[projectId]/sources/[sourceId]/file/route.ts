@@ -3,6 +3,7 @@ import { downloadAiStudyObject } from "@/lib/ai-study-storage";
 import { prisma } from "@/lib/prisma";
 import { accessibleAiStudyProjectWhere } from "@/lib/study-project-access";
 import { getStudentApiUser } from "@/lib/student-api";
+import { guestStudyViewerId } from "@/lib/study-project-access";
 
 export const runtime = "nodejs";
 
@@ -10,11 +11,11 @@ type RouteContext = { params: Promise<{ projectId: string; sourceId: string }> }
 
 export async function GET(_request: Request, context: RouteContext) {
   const { user, response } = await getStudentApiUser();
-  if (!user) return response;
+  if (!user && response.status !== 401) return response;
 
   const { projectId, sourceId } = await context.params;
   const project = await prisma.aiStudyProject.findFirst({
-    where: { id: projectId, ...accessibleAiStudyProjectWhere(user.id) },
+    where: { id: projectId, ...accessibleAiStudyProjectWhere(user?.id ?? guestStudyViewerId) },
     select: {
       sources: {
         where: { id: sourceId, sourceType: "pdf" },

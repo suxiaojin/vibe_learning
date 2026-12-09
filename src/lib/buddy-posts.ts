@@ -154,6 +154,15 @@ const guestFeedWhere = {
   author: { role: "student", status: "active" }
 } satisfies Prisma.BuddyPostWhereInput;
 
+const guestPostAuthorSelect = {
+  id: true,
+  username: true,
+  role: true,
+  status: true,
+  studentProfile: { select: postStudentProfileSelect },
+  _count: { select: { attempts: true } }
+} satisfies Prisma.UserSelect;
+
 const guestPostSelect = {
   id: true,
   type: true,
@@ -161,14 +170,7 @@ const guestPostSelect = {
   sharePayload: true,
   createdAt: true,
   deletedAt: true,
-  author: { select: {
-    id: true,
-    username: true,
-    role: true,
-    status: true,
-    studentProfile: { select: postStudentProfileSelect },
-    _count: { select: { attempts: true } }
-  } },
+  author: { select: guestPostAuthorSelect },
   _count: { select: { likes: { where: { active: true } }, reposts: { where: { deletedAt: null } } } }
 } satisfies Prisma.BuddyPostSelect;
 
@@ -202,15 +204,25 @@ function toGuestBuddyPost(post: GuestPostRecord): GuestBuddyPost {
   };
 }
 
-export async function listGuestBuddyFeed(cursor?: string) {
+export async function getGuestBuddyProfile(userId: string) {
+  const author = await prisma.user.findFirst({
+    where: { id: userId, ...guestFeedWhere.author },
+    select: guestPostAuthorSelect
+  });
+  return author ? toPostUser(author) : null;
+}
+
+export async function listGuestBuddyFeed(cursor?: string, authorId?: string) {
   const pageSize = 20;
   const before = cursor ? await prisma.buddyPost.findUnique({
-    where: { id: cursor }, select: { createdAt: true, id: true }
+    where: { id: cursor, ...(authorId ? { authorId } : {}) },
+    select: { createdAt: true, id: true }
   }) : null;
   if (cursor && !before) return { items: [], nextCursor: null };
   const rows = await prisma.buddyPost.findMany({
     where: {
       ...guestFeedWhere,
+      ...(authorId ? { authorId } : {}),
       ...(before ? { OR: [
         { createdAt: { lt: before.createdAt } },
         { createdAt: before.createdAt, id: { lt: before.id } }

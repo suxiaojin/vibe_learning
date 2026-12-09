@@ -13,7 +13,7 @@ type GuestPost = GuestFeed["items"][number];
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Shanghai", hour12: false });
 const feedAction = "inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-slate-400 hover:bg-teal/5 hover:text-teal focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal";
 
-export function GuestBuddyFeed({ initial }: { initial: GuestFeed }) {
+export function GuestBuddyFeed({ initial, authorId }: { initial: GuestFeed; authorId?: string }) {
   const [feed, setFeed] = useState(initial);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
@@ -23,7 +23,9 @@ export function GuestBuddyFeed({ initial }: { initial: GuestFeed }) {
     setPending(true);
     setError(false);
     try {
-      const response = await fetch(`/api/buddy-posts/guest?cursor=${encodeURIComponent(feed.nextCursor)}`, { cache: "no-store" });
+      const params = new URLSearchParams({ cursor: feed.nextCursor });
+      if (authorId) params.set("authorId", authorId);
+      const response = await fetch(`/api/buddy-posts/guest?${params}`, { cache: "no-store" });
       const payload = (await response.json()) as { ok: boolean; data?: GuestFeed };
       if (!response.ok || !payload.ok || !payload.data) throw new Error("Guest feed unavailable");
       const next = payload.data;
@@ -40,12 +42,14 @@ export function GuestBuddyFeed({ initial }: { initial: GuestFeed }) {
 
   return (
     <>
-      {feed.items.length === 0 && <EmptyState title="暂时没有帖子" description="最新动态会显示在这里。" />}
+      {feed.items.length === 0 && <EmptyState title={authorId ? "还没有公开帖子" : "暂时没有帖子"} description="最新动态会显示在这里。" />}
       {feed.items.map((post) => (
         <SocialPostFrame
           key={post.id}
-          avatar={<GuestPostAvatar author={post.author} />}
+          avatar={<SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />}
           author={<GuestPostAuthor post={post} />}
+          embedded={Boolean(authorId)}
+          id={authorId ? `post-${post.id}` : undefined}
           actionMenu={<GuestLoginButton className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100" label="更多操作" message="登录后可操作动态">
             <MoreHorizontal aria-hidden="true" size={20} />
           </GuestLoginButton>}
@@ -56,7 +60,7 @@ export function GuestBuddyFeed({ initial }: { initial: GuestFeed }) {
         </SocialPostFrame>
       ))}
       {error && <p className="text-center text-sm text-coral" role="status">加载失败，请重试。</p>}
-      {feed.nextCursor && <div className="text-center">
+      {feed.nextCursor && <div className={authorId ? "px-5 py-4 text-center" : "text-center"}>
         <button className="secondary-button" disabled={pending} onClick={() => void loadMore()} type="button">{pending ? "加载中…" : "加载更多"}</button>
       </div>}
     </>
@@ -64,13 +68,7 @@ export function GuestBuddyFeed({ initial }: { initial: GuestFeed }) {
 }
 
 function GuestPostAuthor({ post }: { post: GuestPost }) {
-  return <SocialPostAuthorHeader author={post.author} dateLabel={dateFormat.format(new Date(post.createdAt))} guest />;
-}
-
-function GuestPostAvatar({ author }: { author: GuestPost["author"] }) {
-  return <GuestLoginButton label={`查看${author.nickname}的个人档案`} message="登录后可查看作者档案">
-    <SocialAvatar size="sm" user={author} />
-  </GuestLoginButton>;
+  return <SocialPostAuthorHeader author={post.author} dateLabel={dateFormat.format(new Date(post.createdAt))} />;
 }
 
 function GuestPostActions({ post }: { post: GuestPost }) {
@@ -88,7 +86,7 @@ function GuestPostSource({ post }: { post: GuestPost | null }) {
 
   return <div className="min-w-0 rounded-2xl border border-border-soft/80 bg-surface-muted p-3 sm:p-4">
     <div className="flex min-w-0 items-start gap-3">
-      <GuestPostAvatar author={post.author} />
+      <SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />
       <div className="min-w-0 flex-1">
         <GuestPostAuthor post={post} />
         <SocialPostBody compact content={post.content} sharePayload={post.sharePayload} />

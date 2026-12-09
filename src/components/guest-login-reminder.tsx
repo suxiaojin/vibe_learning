@@ -71,9 +71,10 @@ export function GuestAccountLinks({ loginHref, registerHref }: { loginHref: stri
   }, []);
 
   return (
-    <div className="flex items-center gap-2" aria-label="游客账号">
+    <div className="flex flex-wrap items-center gap-2" aria-label="游客账号">
       <Link ref={login} className="primary-button min-h-9 px-3 text-sm" href={accountHref(loginHref)} prefetch={false}>登录</Link>
       <Link className="secondary-button min-h-9 px-3 text-sm" href={accountHref(registerHref)} prefetch={false}>注册</Link>
+      <Link className="secondary-button min-h-9 px-3 text-sm" href="/index" prefetch={false}>回首页</Link>
     </div>
   );
 }

@@ -10,10 +10,31 @@ import {
   indexDefaults, indexImageUrl, indexSectionSchemas, indexSections, indexSettingKey, isIndexUploadSlot, readIndexSection,
   type IndexConfig, type IndexSection
 } from "@/lib/index-homepage-config";
-import { listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
+import { indexCommunityStudentWhere, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
 import { prisma } from "@/lib/prisma";
 
 class InvalidIndexSetting extends Error {}
+
+export async function searchIndexCommunityStudents(query: string) {
+  await requireAdmin();
+  const term = typeof query === "string" ? query.trim() : "";
+  if (!term || term.length > 80) return [];
+  // Match these characters literally rather than as PostgreSQL LIKE wildcards.
+  const keyword = term.replace(/[\\%_]/g, "\\$&");
+  const accounts = await prisma.user.findMany({
+    where: {
+      ...indexCommunityStudentWhere,
+      OR: [
+        { username: { contains: keyword, mode: "insensitive" } },
+        { studentProfile: { is: { nickname: { contains: keyword, mode: "insensitive" } } } }
+      ]
+    },
+    orderBy: { username: "asc" },
+    take: 30,
+    select: { id: true, username: true, studentProfile: { select: { nickname: true } } }
+  });
+  return accounts.map(({ id, username, studentProfile }) => ({ id, username, nickname: studentProfile?.nickname || username }));
+}
 
 function field(form: FormData, name: string) {
   const value = form.get(name);
@@ -68,10 +89,15 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
       for (const row of list(form, "mediaRow")) {
         const uploaded = await uploadImage(form, `file-${row}`, section, uploads);
         const slot = uploaded || field(form, `slot-${row}`);
-        images.push({ slot, alt: field(form, `alt-${row}`) });
+        images.push({ slot, alt: section === "community" ? "" : field(form, `alt-${row}`) });
       }
       const carousel = { seconds: field(form, "seconds"), images };
-      return section === "community" ? { ...carousel, title: field(form, "title"), subtitle: subtitle(form) } : carousel;
+      if (section === "hero") return carousel;
+      const memberIds = form.getAll("communityMemberId");
+      const reasons = form.getAll("communityMemberReason");
+      if (memberIds.length !== reasons.length) throw new InvalidIndexSetting();
+      const members = memberIds.map((userId, index) => ({ userId, reason: reasons[index] }));
+      return { ...carousel, title: field(form, "title"), subtitle: subtitle(form), membersTitle: field(form, "membersTitle"), members };
     }
     case "courses": {
       const items = list(form, "courseRow").flatMap((row) => {
@@ -120,7 +146,7 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
       const wechatMode = field(form, "wechatMode");
       return {
         theme: field(form, "theme"), brand: field(form, "brand"), description: field(form, "description"),
-        contactTitle: field(form, "contactTitle"), emailLabel: field(form, "emailLabel"), email: field(form, "email"),
+        contactTitle: field(form, "contactTitle"), emailLabel: field(form, "emailLabel"), email: field(form, "email"), phone: field(form, "phone"),
         wechatTitle: field(form, "wechatTitle"),
         wechatImage: newWechat || (wechatMode === "default" ? "wechat-default" : wechatMode === "none" ? "" : field(form, "wechatImage")),
         logo: newLogo || (form.has("resetLogo") ? "" : field(form, "logo")),
@@ -150,6 +176,15 @@ export async function saveIndexHomepageSection(form: FormData) {
       });
       const previous = readIndexSection(homepageContent, section) ?? indexDefaults[section];
       let next: IndexConfig[IndexSection] = parsed.data;
+      if (section === "community") {
+        const { members } = parsed.data as IndexConfig["community"];
+        if (members.length) {
+          const eligibleCount = await tx.user.count({
+            where: { ...indexCommunityStudentWhere, id: { in: members.map(({ userId }) => userId) } }
+          });
+          if (eligibleCount !== members.length) throw new InvalidIndexSetting();
+        }
+      }
       if (section === "courses") {
         const courses = parsed.data as IndexConfig["courses"];
         const oldCards = (previous as IndexConfig["courses"]).cards;

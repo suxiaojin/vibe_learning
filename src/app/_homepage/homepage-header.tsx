@@ -1,14 +1,32 @@
 "use client";
 
-import { BookOpenCheck } from "lucide-react";
+import { BookOpenCheck, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { indexNavItems as navigation, indexThemeColor, type IndexConfig } from "@/lib/index-homepage-config";
 import styles from "./homepage.module.css";
 
-export function HomepageHeader({ config, onHomepage = true }: { config: IndexConfig["header"]; onHomepage?: boolean }) {
+export function HomepageHeader({ config, onHomepage = true, account = null }: { config: IndexConfig["header"]; onHomepage?: boolean; account?: { image: string; name: string } | null }) {
   const headerRef = useRef<HTMLElement>(null);
   const [activeId, setActiveId] = useState<string>(onHomepage ? navigation[0].id : "policies");
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const updateVisibility = () => {
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - lastY;
+      if (currentY <= 10) {
+        setHidden(false);
+        lastY = currentY;
+      } else if (Math.abs(delta) > 4) {
+        setHidden(delta > 0);
+        lastY = currentY;
+      }
+    };
+    window.addEventListener("scroll", updateVisibility, { passive: true });
+    return () => window.removeEventListener("scroll", updateVisibility);
+  }, []);
 
   useEffect(() => {
     if (!onHomepage) return;
@@ -24,7 +42,7 @@ export function HomepageHeader({ config, onHomepage = true }: { config: IndexCon
     let frame = 0;
 
     const updateActiveSection = () => {
-      const activeLine = header.getBoundingClientRect().bottom + 24;
+      const activeLine = header.offsetHeight + 24;
       const atBottom = scrollRoot.scrollTop > 0 &&
         scrollRoot.scrollTop + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 2;
       const current = atBottom ? targets.at(-1) : targets.findLast(({ element }) =>
@@ -61,7 +79,9 @@ export function HomepageHeader({ config, onHomepage = true }: { config: IndexCon
   }, [onHomepage]);
 
   return (
-    <header className={styles.header} ref={headerRef} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }}>
+    <>
+    {hidden ? <div className={styles.headerReveal} aria-hidden="true" onPointerEnter={() => setHidden(false)} /> : null}
+    <header className={styles.header} ref={headerRef} data-hidden={hidden} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }} onPointerEnter={() => setHidden(false)} onFocusCapture={() => setHidden(false)}>
       <div className={`${styles.container} ${styles.headerInner}`}>
         <div className={styles.brand}>
           <BookOpenCheck aria-hidden="true" size={23} />
@@ -76,11 +96,21 @@ export function HomepageHeader({ config, onHomepage = true }: { config: IndexCon
             ))}
           </ul>
         </nav>
-        <div className={styles.account}>
+        {account ? <div className={styles.accountMenu}>
+          <Link className={styles.accountAvatar} href="/learn" aria-label="进入闯关页">
+            {account.image ? <img src={account.image} alt="" /> : <span aria-hidden="true">{account.name.slice(0, 1).toUpperCase()}</span>}
+          </Link>
+          <div className={styles.accountMenuPanel}>
+            <form action="/api/auth/logout" method="post">
+              <button type="submit"><LogOut aria-hidden="true" size={16} />退出登录</button>
+            </form>
+          </div>
+        </div> : <div className={styles.account}>
           <Link href="/login">{config.login}</Link>
           <Link href="/register">{config.register}</Link>
-        </div>
+        </div>}
       </div>
     </header>
+    </>
   );
 }

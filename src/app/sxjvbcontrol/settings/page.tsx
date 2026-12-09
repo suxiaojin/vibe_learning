@@ -37,7 +37,7 @@ import { prisma } from "@/lib/prisma";
 import { isShareCopyContext, shareCopyContextLabels } from "@/lib/share-copy";
 import { studyBuddyHeroEffectOptions } from "@/lib/study-buddy-title-effects";
 import { getSystemSettings } from "@/lib/system-settings";
-import { getIndexConfig, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
+import { getIndexConfig, listIndexBuddyProjects, listIndexCommunityMembers, listIndexCourseRegions } from "@/lib/index-homepage";
 import { parseSocialFollowRecommendationRules } from "@/lib/social-follow-recommendations";
 import { cn } from "@/lib/utils";
 import parserVersionRegistry from "@/lib/question-pdf-parser-versions.json";
@@ -208,6 +208,9 @@ export default async function AdminSettingsPage({
   const homepageConfig = activeTab === "homepage"
     ? await Promise.all([getIndexConfig(), listIndexCourseRegions(), getHomepagePastExamCatalog(), listIndexBuddyProjects(), listPolicyFeatureOptions(), listPolicyOptions()])
     : null;
+  const communityMemberLabels = homepageConfig
+    ? (await listIndexCommunityMembers(homepageConfig[0].community.members)).map(({ id, nickname }) => ({ id, nickname }))
+    : [];
   const changelogs = activeTab === "agreements" ? await prisma.changelogEntry.findMany({
     orderBy: [{ releaseDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
   }) : [];
@@ -399,6 +402,7 @@ export default async function AdminSettingsPage({
           projects={homepageConfig[3]}
           policyOptions={homepageConfig[4]}
           policyTaxonomy={homepageConfig[5]}
+          communityMemberLabels={communityMemberLabels}
           initialSection={params?.homeSection}
         />
       ) : null}

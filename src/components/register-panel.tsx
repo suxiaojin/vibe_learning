@@ -6,7 +6,7 @@ import { BookOpenCheck, CheckCircle2, Gift, GraduationCap, Lock, Mail, Smartphon
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { PublicSystemSettings } from "@/lib/system-settings";
-import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
+import { canReturnWithoutLearningPlan, trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
 
 const marketingIconMap = {
@@ -482,7 +482,9 @@ export function RegisterPanel({
 
       showSuccess(payload.data?.message || "注册成功，正在进入系统。");
       const next = payload.data?.redirectTo || "/learn";
-      const destination = (trialSelection || returnTo) && next === "/learn" ? trialSelectionHref("/course-center", trialSelection, undefined, returnTo)
+      const directReturn = returnTo && canReturnWithoutLearningPlan(returnTo) ? returnTo : null;
+      const destination = directReturn && next === "/learn" ? directReturn
+        : (trialSelection || returnTo) && next === "/learn" ? trialSelectionHref("/course-center", trialSelection, undefined, returnTo)
         : (trialSelection || returnTo) && next === "/login" ? trialSelectionHref("/login", trialSelection, undefined, returnTo)
         : next;
       window.setTimeout(() => router.replace(destination), 1200);

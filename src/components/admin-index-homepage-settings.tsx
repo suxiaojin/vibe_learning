@@ -7,6 +7,7 @@ import { saveIndexHomepageSection } from "@/app/sxjvbcontrol/settings/index-home
 import { savePolicyOption } from "@/app/sxjvbcontrol/settings/policy-option-actions";
 import type { listIndexPastExamGroups } from "@/app/_homepage/homepage-past-exam-data";
 import { AdminSettingsSectionLayout } from "@/components/admin-settings-section-layout";
+import { AdminIndexCommunityMembers } from "@/components/admin-index-community-members";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { getIndexFeaturedPaperIds, indexCourseSlots, indexImageUrl, indexNavItems, indexSections, type IndexConfig, type IndexImage, type IndexSection } from "@/lib/index-homepage-config";
 import type { IndexCourseRegions, listIndexBuddyProjects } from "@/lib/index-homepage";
@@ -72,7 +73,7 @@ function HeaderFields({ config }: { config: IndexConfig["header"] }) {
   </div>;
 }
 
-function CarouselFields({ config, keepOne = false }: { config: { seconds: number; images: IndexImage[] }; keepOne?: boolean }) {
+function CarouselFields({ config, keepOne = false, showImageDescriptions = true }: { config: { seconds: number; images: IndexImage[] }; keepOne?: boolean; showImageDescriptions?: boolean }) {
   const [images, setImages] = useState(config.images.map((image, id) => ({ ...image, id })));
   const nextId = useRef(config.images.length);
 
@@ -96,7 +97,7 @@ function CarouselFields({ config, keepOne = false }: { config: { seconds: number
               {slot ? <img src={indexImageUrl(slot)} alt={`图片 ${index + 1} 预览`} className="h-20 w-full object-contain" /> : <span>待上传</span>}
             </div>
             <div className="space-y-2">
-              <TextField name={`alt-${id}`} label={`图片 ${index + 1} 说明`} value={alt} maxLength={120} />
+              {showImageDescriptions ? <TextField name={`alt-${id}`} label={`图片 ${index + 1} 说明`} value={alt} maxLength={120} /> : null}
               <label className="grid gap-1 text-sm font-semibold text-slate-700">
                 {slot ? "替换图片" : "选择图片"}
                 <input className="input rounded-none" type="file" name={`file-${id}`} accept={imageAccept} required={!slot} />
@@ -228,10 +229,10 @@ function PaperFields({ groups, config }: {
             {courses.map(({ key, kind, name: courseName, papers }) => (
               <fieldset className="min-w-0 border-t border-slate-200" key={key}>
                 <legend className="pr-2 text-sm font-semibold text-slate-700">{kind} · {courseName}</legend>
-                {papers.map(({ id: paperId, title, year }) => (
+                {papers.map(({ id: paperId, title, year, diamondPrice }) => (
                   <label className="flex items-start gap-2 rounded px-2 py-1 text-sm hover:bg-slate-50" key={paperId}>
                     <input className="mt-1 shrink-0 accent-teal" type="checkbox" name="papers" value={paperId} defaultChecked={selectedIds.has(paperId)} />
-                    <span className="break-words">{title}{year != null ? `（${year} 年）` : ""}</span>
+                    <span className="break-words">{title}{year != null ? `（${year} 年）` : ""} <span className="font-semibold text-teal">{diamondPrice} 钻石</span></span>
                   </label>
                 ))}
               </fieldset>
@@ -251,14 +252,15 @@ function FooterFields({ config }: { config: IndexConfig["footer"] }) {
     <TextField name="contactTitle" label="联系栏标题" value={config.contactTitle} />
     <TextField name="emailLabel" label="邮箱标签" value={config.emailLabel} />
     <TextField name="email" label="客服邮箱" value={config.email} type="email" maxLength={160} />
-    <TextField name="wechatTitle" label="微信栏标题" value={config.wechatTitle} />
+    <TextField name="phone" label="微信和电话" value={config.phone} type="tel" maxLength={40} />
+    <input name="wechatTitle" type="hidden" value={config.wechatTitle} />
     <TextField name="bottomBrand" label="底部站点名称" value={config.bottomBrand} />
     <TextField name="icp" label="ICP备案文字" value={config.icp} />
     <TextField name="icpUrl" label="ICP备案链接" value={config.icpUrl} type="url" maxLength={500} />
     <div className="space-y-2 border border-slate-200 p-3">
       <input name="wechatImage" type="hidden" value={config.wechatImage} />
       {config.wechatImage ? <img src={indexImageUrl(config.wechatImage)} alt="当前客服微信二维码" className="size-24 object-contain" /> : null}
-      <label className="grid gap-1 text-sm font-semibold text-slate-700">客服微信二维码
+      <label className="grid gap-1 text-sm font-semibold text-slate-700">微信二维码（悬停在电话上显示）
         <select className="input rounded-none" name="wechatMode" defaultValue="keep">
           <option value="keep">保留当前二维码</option><option value="default">使用原有二维码</option><option value="none">隐藏二维码</option>
         </select>
@@ -307,13 +309,14 @@ function PolicyOptionSettings({ options }: { options: Awaited<ReturnType<typeof 
   );
 }
 
-export function AdminIndexHomepageSettings({ config, regions, papers, projects, policyOptions, policyTaxonomy, initialSection }: {
+export function AdminIndexHomepageSettings({ config, regions, papers, projects, policyOptions, policyTaxonomy, communityMemberLabels, initialSection }: {
   config: IndexConfig;
   regions: IndexCourseRegions;
   papers: ReturnType<typeof listIndexPastExamGroups>;
   projects: Awaited<ReturnType<typeof listIndexBuddyProjects>>;
   policyOptions: Awaited<ReturnType<typeof listPolicyFeatureOptions>>;
   policyTaxonomy: Awaited<ReturnType<typeof listPolicyOptions>>;
+  communityMemberLabels: { id: string; nickname: string }[];
   initialSection?: string;
 }) {
   return (
@@ -331,7 +334,11 @@ export function AdminIndexHomepageSettings({ config, regions, papers, projects, 
           label: group, items: projects.filter((project) => project.group === group).map(({ key, title }) => ({ key, label: title }))
         }))} />
       </Panel>
-      <Panel section="community" heading={config.community.title} subtitle={config.community.subtitle} description="上传社区截图。超过三张图片时自动轮播，留空时展示占位。"><CarouselFields config={config.community} /></Panel>
+      <Panel section="community" heading={config.community.title} subtitle={config.community.subtitle} description="上传社区截图。超过三张图片时自动轮播，留空时展示占位。">
+        <CarouselFields config={config.community} showImageDescriptions={false} />
+        <TextField name="membersTitle" label="推荐用户区域标题" value={config.community.membersTitle} required />
+        <AdminIndexCommunityMembers labels={communityMemberLabels} members={config.community.members} />
+      </Panel>
       <div className="space-y-4">
         <Panel section="policies" heading={config.policies.title} subtitle={config.policies.subtitle}>
           <label className="grid gap-1 text-sm font-semibold text-slate-700">

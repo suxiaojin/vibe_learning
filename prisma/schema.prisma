@@ -89,6 +89,7 @@ model PolicyArticle {
   body          String
   sourceName    String?
   sourceUrl     String?
+  publishedAt   DateTime           @default(now())
   revision      Int                @default(1)
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt

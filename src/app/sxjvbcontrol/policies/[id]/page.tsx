@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { policyAdminPath, policyArticlePath, policyDateLabel, policySiteOrigin } from "@/lib/policy-article-config";
+import { policyAdminPath, policyArticlePath, policyDateLabel, policyDateTimeInput, policySiteOrigin } from "@/lib/policy-article-config";
 import { listPolicyOptions } from "@/lib/policy-articles";
 import { prisma } from "@/lib/prisma";
 import { PolicyArticleForm } from "../_article-form";
@@ -35,7 +35,7 @@ export default async function EditPolicyArticle({ params, searchParams }: {
       {notice && Object.hasOwn(notices, notice) ? <p role="status" className="bg-emerald-50 p-3 text-sm text-emerald-900">{notices[notice]}</p> : null}
       {error === "delete-stale" ? <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">文章已有更新，请检查最新版本后再删除。</p> : null}
       {publication?.isPublished && article.revision !== publication.revision ? <p className="text-sm text-slate-600">当前有待发布的修改，访客仍可阅读上一次发布的版本。</p> : null}
-      <PolicyArticleForm key={article.revision} article={article} currentYear={Number(policyDateLabel(new Date()).slice(0, 4))} options={options} />
+      <PolicyArticleForm key={article.revision} article={article} currentYear={Number(policyDateLabel(new Date()).slice(0, 4))} currentTime={policyDateTimeInput(new Date())} options={options} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { BookOpen, FileText, ShieldCheck } from "lucide-react";
 import { ProjectDiamondPrice } from "@/components/ai-study/project-diamond-price";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { useProjectPurchase } from "@/components/ai-study/use-project-purchase";
-import { GuestLoginButton } from "@/components/guest-login-reminder";
+import { PublicStudyOpenButton } from "@/components/ai-study/public-study-open";
 
 export type OfficialStudyMaterialCardItem = {
   kind: "official-material";
@@ -21,10 +21,10 @@ export type OfficialStudyMaterialCardItem = {
 
 const materialCardClass = "group relative block h-[206px] w-full max-w-[284px] overflow-hidden rounded-[24px] border border-[#dcefe0] bg-[linear-gradient(145deg,#ffffff_0%,#fbfffc_62%,#f0faef_100%)] p-5 text-left shadow-[0_2px_30px_rgba(83,108,143,0.05)] outline-none transition hover:-translate-y-0.5 hover:border-[#bde3c3] hover:shadow-[0_10px_34px_rgba(24,130,48,0.10)] focus-visible:ring-4 focus-visible:ring-[#16a329]/20";
 
-export function OfficialStudyMaterialCard({ material, guest = false }: { material: OfficialStudyMaterialCardItem; guest?: boolean }) {
-  if (guest) return <GuestLoginButton className={materialCardClass} label={`查看 ${material.title}`} message="登录后可查看项目" wide>
+export function OfficialStudyMaterialCard({ material, guest = false, unrestrictedEntry = false }: { material: OfficialStudyMaterialCardItem; guest?: boolean; unrestrictedEntry?: boolean }) {
+  if (guest || unrestrictedEntry) return <PublicStudyOpenButton kind="official" id={material.id} className={materialCardClass} label={`查看 ${material.title}`}>
     <MaterialCardContent material={material} diamondPrice={material.diamondPrice} />
-  </GuestLoginButton>;
+  </PublicStudyOpenButton>;
   return <SignedInMaterialCard material={material} />;
 }
 

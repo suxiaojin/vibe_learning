@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Nav } from "@/components/nav";
 import { PostSuccessToast } from "@/components/post-success-toast";
 import { StudentLearningTypographyScope } from "@/components/student-learning-typography-scope";
 import { getSystemSettings } from "@/lib/system-settings";
@@ -31,7 +30,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           fontFamily={settings.studentLearningFontFamily}
           fontSize={settings.studentLearningFontSize}
         >
-          <Nav />
           <PostSuccessToast />
           {children}
         </StudentLearningTypographyScope>

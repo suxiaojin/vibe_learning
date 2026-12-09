@@ -23,6 +23,8 @@ export const indexNavItems = [
 
 export const indexCourseSlots = 5;
 export const indexMaterialSlots = 6;
+export const indexCommunityMemberLimit = 20;
+export const indexCommunityReasonLimit = 240;
 
 const stockImages: Record<string, string> = {
   "hero-courses": "/images/homepage/index-courses.webp",
@@ -58,6 +60,12 @@ const courseCards = z.array(z.object({
 })).max(indexCourseSlots);
 const emailAddress = z.union([z.literal(""), z.string().trim().email().max(160)]);
 const httpUrl = z.union([z.literal(""), z.string().trim().url().max(500).refine((value) => /^https?:\/\//i.test(value))]);
+const communityMembers = z.array(z.object({
+  userId: z.string().trim().min(1).max(80),
+  reason: z.string().trim().min(1).max(indexCommunityReasonLimit)
+})).max(indexCommunityMemberLimit)
+  .refine((members) => new Set(members.map(({ userId }) => userId)).size === members.length)
+  .default([]);
 
 const defaultSubtitles = {
   courses: "按课程和知识点练习，集中复习薄弱环节。",
@@ -74,6 +82,7 @@ const defaultTitles = {
   community: "一起上岸",
   policies: "政策资讯"
 };
+const defaultCommunityMembersTitle = "推荐用户";
 
 export const indexSectionSchemas = {
   header: z.object({ theme, brand: label, login: label, register: label, nav: z.array(label).length(indexNavItems.length) }),
@@ -90,10 +99,18 @@ export const indexSectionSchemas = {
     z.object({ title: label.default(defaultTitles.buddy), subtitle: description, projectKeys: selection }),
     selection.transform((projectKeys) => ({ title: defaultTitles.buddy, subtitle: defaultSubtitles.buddy, projectKeys }))
   ]),
-  community: z.object({ title: label.default(defaultTitles.community), subtitle: description.default(defaultSubtitles.community), seconds: intervalSeconds, images: z.array(image) }),
+  community: z.object({
+    title: label.default(defaultTitles.community),
+    subtitle: description.default(defaultSubtitles.community),
+    seconds: intervalSeconds,
+    images: z.array(image),
+    membersTitle: label.default(defaultCommunityMembersTitle),
+    members: communityMembers
+  }),
   policies: z.object({ title: label.default(defaultTitles.policies), subtitle: description, featuredArticleId: z.string().max(80).default("") }),
   footer: z.object({
     theme, brand: optionalLabel, description, contactTitle: optionalLabel, emailLabel: optionalLabel, email: emailAddress,
+    phone: z.string().trim().max(40).default("13770928380"),
     wechatTitle: optionalLabel, wechatImage: z.string().refine((value) => !value || Boolean(indexImageUrl(value))),
     logo: z.string().refine((value) => !value || Boolean(indexImageUrl(value))),
     showLogo: z.boolean(), bottomBrand: optionalLabel, icp: optionalLabel, icpUrl: httpUrl
@@ -114,11 +131,11 @@ export const indexDefaults: IndexConfig = {
   courses: { title: defaultTitles.courses, subtitle: defaultSubtitles.courses, cards: [] },
   papers: { title: defaultTitles.papers, subtitle: defaultSubtitles.papers, paperIds: [] },
   buddy: { title: defaultTitles.buddy, subtitle: defaultSubtitles.buddy, projectKeys: [] },
-  community: { title: defaultTitles.community, subtitle: defaultSubtitles.community, seconds: 7.5, images: [] },
+  community: { title: defaultTitles.community, subtitle: defaultSubtitles.community, seconds: 7.5, images: [], membersTitle: defaultCommunityMembersTitle, members: [] },
   policies: { title: defaultTitles.policies, subtitle: defaultSubtitles.policies, featuredArticleId: "" },
   footer: {
     theme: "original", brand: "Vibe Learning", description: "面向江苏专转本与河南专升本考生的备考学习平台。",
-    contactTitle: "联系我们", emailLabel: "客服邮箱", email: "", wechatTitle: "客服微信", wechatImage: "wechat-default",
+    contactTitle: "联系我们", emailLabel: "客服邮箱", email: "", phone: "13770928380", wechatTitle: "客服微信", wechatImage: "wechat-default",
     logo: "", showLogo: true, bottomBrand: "Vibe Learning", icp: "苏ICP备18028390号-1", icpUrl: ""
   }
 };

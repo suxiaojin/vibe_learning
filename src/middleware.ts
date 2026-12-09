@@ -4,7 +4,7 @@ import { guestChallengeQuotaCookie, guestLearningCookie, guestLearningCookieOpti
 type AppSurface = "all" | "student" | "admin";
 
 const publicAssetPattern = /\.(?:avif|css|gif|ico|jpg|jpeg|js|map|png|svg|txt|webmanifest|webp|xml)$/i;
-const guestPagePattern = /^\/(?:course-center|learn|mock-tests\/special|study-buddy|buddy-circle|me|help)(?:\/|$)/;
+const guestPagePattern = /^\/(?:course-center|learn|mock-tests\/special|study-buddy|buddy-circle|students|me|help)(?:\/|$)/;
 
 function getAppSurface(request: NextRequest): AppSurface {
   const configuredSurface = process.env.APP_SURFACE;

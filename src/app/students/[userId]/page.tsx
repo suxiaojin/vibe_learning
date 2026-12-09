@@ -1,20 +1,24 @@
 import { ArrowLeft, MessageCircle, UserCheck, UserPlus } from "lucide-react";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { GuestBuddyFeed } from "@/components/guest-buddy-feed";
+import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { SocialMedalBadge } from "@/components/social-medal-badge";
 import { SocialAvatar, SocialPostCard, type SocialPostNode } from "@/components/social-post-card";
 import { SocialPostActions } from "@/components/social-post-actions";
 import { StudentPageShell } from "@/components/student-page-shell";
 import { EmptyState, SurfaceCard } from "@/components/student-ui";
-import { listProfileBuddyPosts } from "@/lib/buddy-posts";
+import { getGuestBuddyProfile, listGuestBuddyFeed, listProfileBuddyPosts } from "@/lib/buddy-posts";
 import { formatBuddyError } from "@/lib/buddies";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
 import { followUser, getSocialProfile, unfollowUser } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 type SocialProfile = Awaited<ReturnType<typeof getSocialProfile>>;
+type ProfileIdentity = Pick<SocialProfile["user"],
+  "username" | "nickname" | "avatarImage" | "avatarColor" | "province" | "studySystem" | "majorName" | "gender" | "medalLevel" | "medalLabel">;
 
 const errorText: Record<string, string> = {
   SOCIAL_FOLLOW_SELF_NOT_ALLOWED: "不能关注自己。",
@@ -29,16 +33,20 @@ export default async function StudentProfilePage({
   params: Promise<{ userId: string }>;
   searchParams?: Promise<{ error?: string }>;
 }) {
-  const currentUser = await requireUser();
-  if (currentUser.role !== "student") {
+  const { userId } = await params;
+  const currentUser = await getCurrentUser();
+  if (currentUser && currentUser.role !== "student") {
     redirect("/sxjvbcontrol");
   }
-  const { userId } = await params;
   const query = await searchParams;
-  const [profile, posts] = await Promise.all([
-    getSocialProfile(currentUser.id, userId),
-    listProfileBuddyPosts(currentUser.id, userId, { tab: "posts", limit: 30 })
+  const [profile, posts, guestProfile, guestPosts] = await Promise.all([
+    currentUser ? getSocialProfile(currentUser.id, userId) : null,
+    currentUser ? listProfileBuddyPosts(currentUser.id, userId, { tab: "posts", limit: 30 }) : null,
+    currentUser ? null : getGuestBuddyProfile(userId),
+    currentUser ? null : listGuestBuddyFeed(undefined, userId)
   ]);
+  const identity = profile?.user ?? guestProfile;
+  if (!identity) notFound();
 
   return (
     <StudentPageShell active="buddy-circle" maxWidthClassName="max-w-5xl">
@@ -54,13 +62,17 @@ export default async function StudentProfilePage({
           </p>
         ) : null}
 
-        <ProfileHero profile={profile} />
+        <ProfileHero identity={identity} profile={profile} />
 
         <SurfaceCard className="overflow-hidden p-0">
           <div className="border-b border-border-soft/80 px-5 py-4">
             <h2 className="text-base font-semibold text-ink">帖子</h2>
           </div>
-          {posts.items.length === 0 ? (
+          {guestPosts ? (
+            <div className="divide-y divide-border-soft/80">
+              <GuestBuddyFeed authorId={userId} initial={guestPosts} key={userId} />
+            </div>
+          ) : !posts?.items.length ? (
             <EmptyState description="这里暂时还没有内容。" icon={<MessageCircle size={22} />} title="还没有公开帖子" />
           ) : (
             <div className="divide-y divide-border-soft/80">
@@ -82,38 +94,45 @@ export default async function StudentProfilePage({
   );
 }
 
-function ProfileHero({ profile }: { profile: SocialProfile }) {
-  const profileMeta = [profile.user.province, profile.user.studySystem, profile.user.majorName].filter(Boolean).join(" - ");
+function ProfileHero({ identity, profile }: { identity: ProfileIdentity; profile: SocialProfile | null }) {
+  const profileMeta = [identity.province, identity.studySystem, identity.majorName].filter(Boolean).join(" - ");
+  const { coverImage, bio } = profile?.user ?? {};
 
   return (
     <SurfaceCard className="overflow-hidden p-0">
       <div
         className="h-44 bg-surface-muted bg-cover bg-center md:h-60"
-        style={profile.user.coverImage ? { backgroundImage: `url(${profile.user.coverImage})` } : undefined}
+        style={coverImage ? { backgroundImage: `url(${coverImage})` } : undefined}
       />
       <div className="px-5 pb-6 md:px-6">
         <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
-          <SocialAvatar className="size-28 text-5xl ring-4 ring-white" size="lg" user={profile.user} />
-          <ProfileAction profile={profile} />
+          <SocialAvatar className="size-28 text-5xl ring-4 ring-white" size="lg" user={identity} />
+          {profile ? <ProfileAction profile={profile} /> : (
+            <GuestLoginButton className="primary-button" message="登录后可关注">
+              <UserPlus aria-hidden size={18} />关注
+            </GuestLoginButton>
+          )}
         </div>
 
         <div className="mt-4">
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="truncate text-3xl font-bold leading-tight text-ink md:text-[32px]">{profile.user.nickname}</h1>
-            <SocialMedalBadge gender={profile.user.gender} label={profile.user.medalLabel} level={profile.user.medalLevel} />
+            <h1 className="truncate text-3xl font-bold leading-tight text-ink md:text-[32px]">{identity.nickname}</h1>
+            <SocialMedalBadge gender={identity.gender} label={identity.medalLabel} level={identity.medalLevel} />
           </div>
-          <p className="mt-1 text-sm font-semibold text-slate-500">@{profile.user.username}</p>
+          <p className="mt-1 text-sm font-semibold text-slate-500">@{identity.username}</p>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-slate-500">
-            <span>{formatJoinedMonth(profile.user.joinedAt)} 加入</span>
+            {profile ? <span>{formatJoinedMonth(profile.user.joinedAt)} 加入</span> : null}
             <span>{profileMeta || "省份 - 学制 - 专业未填写"}</span>
           </div>
-          {profile.user.bio ? <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm font-semibold leading-6 text-slate-600">{profile.user.bio}</p> : null}
-          <div className="mt-5 flex flex-wrap gap-5 text-sm">
-            <StatValue label="粉丝" value={profile.stats.followerCount} />
-            <StatValue label="获赞" value={profile.stats.likedCount} />
-            <StatValue label="关注" value={profile.stats.followingCount} />
-            <StatValue label="帖子" value={profile.stats.postCount} />
-          </div>
+          {bio ? <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm font-semibold leading-6 text-slate-600">{bio}</p> : null}
+          {profile ? (
+            <div className="mt-5 flex flex-wrap gap-5 text-sm">
+              <StatValue label="粉丝" value={profile.stats.followerCount} />
+              <StatValue label="获赞" value={profile.stats.likedCount} />
+              <StatValue label="关注" value={profile.stats.followingCount} />
+              <StatValue label="帖子" value={profile.stats.postCount} />
+            </div>
+          ) : null}
         </div>
       </div>
     </SurfaceCard>

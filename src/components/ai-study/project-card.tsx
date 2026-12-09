@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
 import { ProjectDiamondPrice } from "@/components/ai-study/project-diamond-price";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
-import { GuestLoginNotice, useGuestLoginReminder } from "@/components/guest-login-reminder";
+import { usePublicStudyOpen } from "@/components/ai-study/public-study-open";
 import { useProjectPurchase } from "@/components/ai-study/use-project-purchase";
 
 type ProjectStatus = "draft" | "processing" | "ready" | "failed" | "archived";
@@ -75,7 +75,7 @@ export function AiStudyProjectCard({
   linkedPartCount
 }: ProjectCardProps) {
   const router = useRouter();
-  const { notice, remind } = useGuestLoginReminder();
+  const publicAccess = usePublicStudyOpen("ai", id);
   const purchase = useProjectPurchase({ kind: "ai", id, title, diamondPrice: diamondPrice ?? 0, purchased, owned });
   const inputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -202,7 +202,7 @@ export function AiStudyProjectCard({
 
   function openProject() {
     if (guest) {
-      remind();
+      void publicAccess.open();
       return;
     }
     if (!canOpenProject || purchase.pending) {
@@ -345,7 +345,6 @@ export function AiStudyProjectCard({
         role={canOpenProject ? guest ? "button" : "link" : "article"}
         tabIndex={canOpenProject ? 0 : -1}
       >
-        {guest && <GuestLoginNotice visible={notice} message="登录后可查看项目" />}
         {isGenerating ? (
           <span className="absolute right-4 top-4 rounded-[10px] bg-[#1f2c16]/85 px-2.5 py-1 text-[13px] font-black text-[#d8ff60] shadow-[0_8px_18px_rgba(15,23,42,0.18)]">
             {shownGenerationPercent}%
@@ -469,7 +468,7 @@ export function AiStudyProjectCard({
           </div>
         ) : null}
       </article>
-      {!guest && <ProjectPurchaseFeedback {...purchase.dialogProps} />}
+      {guest ? publicAccess.dialog : <ProjectPurchaseFeedback {...purchase.dialogProps} />}
 
       {cancelOpen ? (
         <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-[165px]">

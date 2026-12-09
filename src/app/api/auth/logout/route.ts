@@ -8,10 +8,10 @@ function redirectTo(request: Request, path: string) {
 
 export async function POST(request: Request) {
   await clearSession();
-  return redirectTo(request, "/login");
+  return redirectTo(request, "/index");
 }
 
 export async function GET(request: Request) {
   await clearSession();
-  return redirectTo(request, "/login");
+  return redirectTo(request, "/index");
 }

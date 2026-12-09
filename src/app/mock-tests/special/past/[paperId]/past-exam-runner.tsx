@@ -35,7 +35,7 @@ function newRunId() {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, englishExam, henanMath = false }: { userId: string; courseKey: string; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> }; henanMath?: boolean }) {
+export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, englishExam, henanMath = false, guestMode = false }: { userId: string; courseKey: string; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> }; henanMath?: boolean; guestMode?: boolean }) {
   const key = pastExamStorageKey(userId, paperId, Boolean(englishExam));
   const signature = useMemo(() => questions.map((q) => q.id).join("|"), [questions]);
   const [answers, setAnswers] = useState<Answers>({});
@@ -120,6 +120,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     return () => window.removeEventListener("scroll", updateActiveGroup);
   }, [groups]);
   useEffect(() => {
+    if (guestMode) { setRunId(newRunId()); setReady(true); return; }
     try {
       const saved = JSON.parse(localStorage.getItem(key) || "null");
       if (saved?.signature === signature && saved.answers && typeof saved.answers === "object" && /^[a-f0-9]{32}$/i.test(saved.runId)) {
@@ -131,14 +132,14 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
       } else setRunId(newRunId());
     } catch { setRunId(newRunId()); }
     setReady(true);
-  }, [key, signature]);
+  }, [guestMode, key, signature]);
   useEffect(() => {
-    if (!ready || !runId) return;
+    if (guestMode || !ready || !runId) return;
     try { localStorage.setItem(key, JSON.stringify({ signature, answers, results, pendingAnswers, references, runId })); } catch { /* Continue even when storage is disabled. */ }
-  }, [ready, key, signature, answers, results, pendingAnswers, references, runId]);
+  }, [guestMode, ready, key, signature, answers, results, pendingAnswers, references, runId]);
   const isEnglishExam = Boolean(englishExam);
   useEffect(() => {
-    if (!isEnglishExam || !submitted || !runId) return;
+    if (guestMode || !isEnglishExam || !submitted || !runId) return;
     const controller = new AbortController();
     async function refreshCorrectionAnalyses() {
       try {
@@ -162,7 +163,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     }
     void refreshCorrectionAnalyses();
     return () => controller.abort();
-  }, [isEnglishExam, submitted, runId, paperId]);
+  }, [guestMode, isEnglishExam, submitted, runId, paperId]);
   function updateCorrectionAnswer(questionId: string, field: 0 | 1, value: string) {
     setAnswers((old) => {
       const next = readCorrectionAnswer(old[questionId]);
@@ -180,18 +181,18 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     setSubmitting(true);
     setSubmitError("");
     setPendingAnswers(frozen);
-    try {
+    if (!guestMode) try {
       localStorage.setItem(key, JSON.stringify({ signature, answers: frozen, results, pendingAnswers: frozen, runId }));
     } catch { /* The current page still retains the submission for retry. */ }
     try {
-      const endpoint = englishExam ? "/api/course-center/english-past-exams" : "/api/mock-tests/past";
+      const endpoint = guestMode ? "/api/homepage/past-exams" : englishExam ? "/api/course-center/english-past-exams" : "/api/mock-tests/past";
       const response = await fetch(`${endpoint}/${encodeURIComponent(paperId)}/attempts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ courseKey, runId, answers: frozen, entry: henanMath ? "henan_math" : undefined })
       });
       const payload = await response.json();
-      if ((englishExam || henanMath) && [400, 404, 422].includes(response.status)) {
+      if ((guestMode || englishExam || henanMath) && [400, 403, 404, 413, 422].includes(response.status)) {
         setPendingAnswers(null);
         setSubmitError(payload.error?.message || "答卷未提交，请检查后重试。");
         return;
@@ -202,16 +203,16 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
       const submittedReferences = payload.data.references ?? {};
       setReferences(submittedReferences);
       setPendingAnswers(null);
-      try { localStorage.setItem(key, JSON.stringify({ signature, answers: payload.data.answers, results: payload.data.results, pendingAnswers: null, references: submittedReferences, runId })); } catch { /* Results remain available on this page. */ }
+      if (!guestMode) try { localStorage.setItem(key, JSON.stringify({ signature, answers: payload.data.answers, results: payload.data.results, pendingAnswers: null, references: submittedReferences, runId })); } catch { /* Results remain available on this page. */ }
       changeView("result");
     } catch {
-      setSubmitError("提交状态暂未确认，请点击重试。系统会保留本次答案。");
+      setSubmitError(guestMode ? "提交失败，请在当前页面重试。" : "提交状态暂未确认，请点击重试。系统会保留本次答案。");
     } finally { setSubmitting(false); }
   }
   return <main className="min-h-screen bg-slate-100 px-6 py-6 text-ink">
     <div className="mx-auto max-w-[1440px]">
       <header className="rounded-2xl bg-white px-8 pt-6">
-        <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>
+        <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={guestMode ? "/index#past-papers" : englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>
         <h1 className="pb-6 pt-3 text-center text-2xl font-bold">{showResult ? "【历年真题-试题解析】" : ""}{title}</h1>
       </header>
       <nav aria-label="题型导航" className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-7 overflow-x-auto rounded-b-2xl border-b border-slate-100 bg-white px-8">{groups.map((group, i) => <a key={i} href={`#group-${i}`} aria-current={activeGroupIndex === i ? "location" : undefined} onClick={() => setActiveGroupIndex(i)} className={`whitespace-nowrap border-b-2 px-1 py-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 ${activeGroupIndex === i ? "border-teal text-teal" : "border-transparent text-slate-600 hover:border-teal hover:text-teal"}`}>{group.label}</a>)}</nav>
@@ -253,13 +254,13 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
                 </div>
                 {reference?.analysis && <div className="mt-2 whitespace-pre-wrap break-words">解析：{reference.analysis}</div>}
               </> : <>
-                {!henanMath && <PastExamQuestionActions
+                {!henanMath && !guestMode && <PastExamQuestionActions
                   question={q} options={options} selected={selected} status={status}
                   index={index} total={questions.length} title={title} paperId={paperId} courseKey={courseKey} typeLabel={group.label}
                 />}
                 {henanMath && status === "submitted" && <p className="font-semibold text-slate-600">已提交，请对照参考答案</p>}
-                <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2"><div>参考答案：<RichTextContent className="text-teal" inline value={(Array.isArray(q.answer) ? q.answer : q.answer == null ? [] : [q.answer]).map(String).join("、") || "暂无"} zoomable /></div><div>你的回答：<RichTextContent className={answerColor} inline value={selectedText || "未作答"} zoomable /></div></div>
-                {q.showAnalysis && q.analysis && <div className="mt-2">解析：<RichTextContent value={q.analysis} zoomable /></div>}
+                <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2"><div>参考答案：<RichTextContent className="text-teal" inline value={guestMode ? reference?.answer || "暂无" : (Array.isArray(q.answer) ? q.answer : q.answer == null ? [] : [q.answer]).map(String).join("、") || "暂无"} zoomable /></div><div>你的回答：<RichTextContent className={answerColor} inline value={selectedText || "未作答"} zoomable /></div></div>
+                {guestMode ? reference?.analysis && <div className="mt-2">解析：<RichTextContent value={reference.analysis} zoomable /></div> : q.showAnalysis && q.analysis && <div className="mt-2">解析：<RichTextContent value={q.analysis} zoomable /></div>}
               </>}
             </div>;
 
@@ -363,7 +364,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
               {pendingAnswers && !submitted && <p role="status" className="mt-4 text-sm text-slate-500">上次提交状态尚未确认，请重试提交。</p>}
               {submitError && <p role="alert" className="mt-3 text-sm text-red-500">{submitError}</p>}
               {!submitted && <button className="mt-4 w-full rounded-lg bg-red-500 px-4 py-3 font-semibold text-white disabled:opacity-60" disabled={!ready || submitting} onClick={submitExam} type="button">{submitting ? "提交中…" : pendingAnswers ? "重试提交" : "提交"}</button>}
-              {!englishExam && !henanMath && !submitted && <button className="mt-3 w-full rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50" disabled={!ready || selectedQuestionIndex === null} onClick={() => { if (selectedQuestionIndex === null) return; const question = questions[selectedQuestionIndex]; setRevealedAnswers((current) => ({ ...current, [question.id]: true })); document.getElementById(`question-${selectedQuestionIndex}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} type="button">答案</button>}
+              {!guestMode && !englishExam && !henanMath && !submitted && <button className="mt-3 w-full rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50" disabled={!ready || selectedQuestionIndex === null} onClick={() => { if (selectedQuestionIndex === null) return; const question = questions[selectedQuestionIndex]; setRevealedAnswers((current) => ({ ...current, [question.id]: true })); document.getElementById(`question-${selectedQuestionIndex}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} type="button">答案</button>}
               {submitted && <button className="mt-3 block w-full rounded-lg bg-slate-100 px-4 py-3 text-center font-semibold text-slate-500 hover:bg-slate-200" onClick={() => changeView(showResult ? "answer" : "result")} type="button">{showResult ? "返回" : "查看解析"}</button>}
             </div>}
           </div>

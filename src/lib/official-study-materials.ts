@@ -336,13 +336,18 @@ export async function getAdminOfficialStudyMaterial(materialId: string) {
   return material;
 }
 
-export async function getPublicOfficialStudyMaterial(materialId: string, userId: string) {
-  const profile = await prisma.studentProfile.findUnique({ where: { userId }, select: { regionId: true } });
+export async function getPublicOfficialStudyMaterial(materialId: string, userId?: string) {
+  const profile = userId ? await prisma.studentProfile.findUnique({ where: { userId }, select: { regionId: true, majorId: true, publicSubjectId: true } }) : null;
+  const completed = Boolean(profile?.regionId && profile.majorId && profile.publicSubjectId);
+  const scope = userId ? await publicOfficialMaterialWhere(userId) : null;
   const material = await prisma.officialStudyMaterial.findFirst({
     where: {
       id: materialId,
-      ...await publicOfficialMaterialWhere(userId),
-      AND: [{ OR: [{ diamondPrice: 0 }, { purchases: { some: { userId } } }] }]
+      visibility: "public", fileStatus: "ready", deletedAt: null,
+      AND: userId && scope ? [
+        { OR: [{ diamondPrice: 0 }, { purchases: { some: { userId } } }] },
+        completed ? scope : { OR: [{ diamondPrice: 0 }, scope] }
+      ] : [{ diamondPrice: 0 }]
     },
     include: {
       course: { select: { id: true, name: true } },

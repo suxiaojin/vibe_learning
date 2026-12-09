@@ -6,18 +6,23 @@ import {
   Calculator,
   Languages,
   Mail,
+  Phone,
   NotebookPen,
   Play,
   Star
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { getIndexConfig, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
+import { PublicStudyOpenButton } from "@/components/ai-study/public-study-open";
+import { getCurrentUser } from "@/lib/auth";
+import { getIndexConfig, listIndexBuddyProjects, listIndexCommunityMembers, listIndexCourseRegions } from "@/lib/index-homepage";
 import { getIndexFeaturedPaperIds, indexImageUrl, indexMaterialSlots, indexThemeColor, type IndexConfig, type IndexImage } from "@/lib/index-homepage-config";
 import { policyArticlePath, policyDateLabel, policyIndexPath } from "@/lib/policy-article-config";
 import { listHomepagePolicies } from "@/lib/policy-articles";
+import { prisma } from "@/lib/prisma";
 import { HomepageCarousel } from "./homepage-carousel";
 import { HomepageCommunityCarousel } from "./homepage-community-carousel";
+import { HomepageCommunityMembers } from "./homepage-community-members";
 import { HomepageHeader } from "./homepage-header";
 import { getHomepagePastExamCatalog, listIndexPastExamGroups } from "./homepage-past-exam-data";
 import { HomepagePastExams } from "./homepage-past-exams";
@@ -48,7 +53,7 @@ function slideshowImages(images: IndexImage[]) {
 }
 
 function HomepageFooter({ config }: { config: IndexConfig["footer"] }) {
-  const { brand, description, contactTitle, emailLabel, email, wechatTitle, wechatImage, logo, showLogo, bottomBrand, icp, icpUrl } = config;
+  const { brand, description, contactTitle, emailLabel, email, phone, wechatImage, logo, showLogo, bottomBrand, icp, icpUrl } = config;
   const qrUrl = indexImageUrl(wechatImage);
   const logoUrl = indexImageUrl(logo);
 
@@ -56,7 +61,7 @@ function HomepageFooter({ config }: { config: IndexConfig["footer"] }) {
     <footer className={styles.footer} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }}>
       <div className={styles.container}>
         <div className={styles.footerMain}>
-          <div>
+          <div className={styles.footerAbout}>
             {brand || showLogo ? <div className={styles.brand}>
               {showLogo ? logoUrl
                 ? <Image src={logoUrl} alt="" width={24} height={24} unoptimized />
@@ -67,34 +72,39 @@ function HomepageFooter({ config }: { config: IndexConfig["footer"] }) {
             {description ? <p>{description}</p> : null}
           </div>
           <div className={styles.footerContacts}>
-            {contactTitle || email ? <div className={styles.contact}>
+            {contactTitle || email || phone ? <div className={styles.contact}>
               {contactTitle ? <h2>{contactTitle}</h2> : null}
               {email ? <p><Mail aria-hidden="true" size={17} />{emailLabel ? <span>{emailLabel}</span> : null}<a href={`mailto:${email}`}>{email}</a></p> : null}
-            </div> : null}
-            {wechatTitle || qrUrl ? <div className={`${styles.contact} ${styles.wechatContact}`}>
-              {wechatTitle ? <h2>{wechatTitle}</h2> : null}
-              {qrUrl ? <a href={qrUrl} target="_blank" rel="noopener noreferrer" aria-label="查看客服微信二维码大图">
-                <Image src={qrUrl} alt="客服微信二维码" width={128} height={128} unoptimized />
-              </a> : null}
+              {phone ? <div className={styles.contactRow}><Phone aria-hidden="true" size={17} /><span>微信&amp;电话：</span>{qrUrl ? <span className={styles.wechatPhone} tabIndex={0} aria-describedby="footer-wechat-qr">
+                {phone}<span className={styles.wechatPopup} id="footer-wechat-qr" role="tooltip"><Image src={qrUrl} alt="微信二维码" width={128} height={128} unoptimized /></span>
+              </span> : <span>{phone}</span>}</div> : null}
             </div> : null}
           </div>
         </div>
-        {bottomBrand || icp ? <div className={styles.footerBottom}>
+        <div className={styles.footerBottom}>
           {bottomBrand ? <span>{bottomBrand}</span> : null}
-          {icp ? icpUrl ? <a href={icpUrl} target="_blank" rel="noopener noreferrer">{icp}</a> : <span>{icp}</span> : null}
-        </div> : null}
+          <span className={styles.footerBottomItem}>{bottomBrand ? <span aria-hidden="true">|</span> : null}<Link href="/user-agreement" target="_blank" rel="noopener noreferrer">用户协议</Link></span>
+          <span className={styles.footerBottomItem}><span aria-hidden="true">|</span><Link href="/privacy-policy" target="_blank" rel="noopener noreferrer">隐私协议</Link></span>
+          {icp ? <span className={styles.footerBottomItem}><span aria-hidden="true">|</span>{icpUrl ? <a href={icpUrl} target="_blank" rel="noopener noreferrer">{icp}</a> : <span>{icp}</span>}</span> : null}
+        </div>
       </div>
     </footer>
   );
 }
 
 export async function Homepage() {
-  const [config, pastExamCatalog] = await Promise.all([getIndexConfig(), getHomepagePastExamCatalog()]);
+  const [config, pastExamCatalog, user] = await Promise.all([getIndexConfig(), getHomepagePastExamCatalog(), getCurrentUser()]);
+  const profile = user ? await prisma.studentProfile.findUnique({
+    where: { userId: user.id },
+    select: { avatarImage: true, nickname: true }
+  }) : null;
+  const account = user ? { image: profile?.avatarImage || "", name: profile?.nickname || user.username } : null;
   const { cards } = config.courses;
-  const [regions, availableProjects, { featured, latest }] = await Promise.all([
+  const [regions, availableProjects, { featured, latest }, communityMembers] = await Promise.all([
     cards.length ? listIndexCourseRegions([...new Set(cards.map(({ key }) => key.split(":")[0]))]) : [],
     listIndexBuddyProjects(config.buddy.projectKeys),
-    listHomepagePolicies(config.policies.featuredArticleId)
+    listHomepagePolicies(config.policies.featuredArticleId),
+    listIndexCommunityMembers(config.community.members)
   ]);
   const coursesByKey = new Map(regions.flatMap((region) =>
     region.courses.map((course) => [course.key, { name: course.name, scope: region.name }] as const)
@@ -113,7 +123,7 @@ export async function Homepage() {
   return (
     <div className={styles.page}>
       <a className={styles.skipLink} href="#homepage-content">跳到主要内容</a>
-      <HomepageHeader config={config.header} />
+      <HomepageHeader config={config.header} account={account} />
 
       <main id="homepage-content" aria-label="Vibe Learning 备考首页">
         <h1 className="sr-only">Vibe Learning 专转本与专升本备考</h1>
@@ -161,7 +171,6 @@ export async function Homepage() {
               {config.papers.subtitle ? <p>{config.papers.subtitle}</p> : null}
             </div>
             <HomepagePastExams catalog={pastExamCatalog} defaultPaperIds={defaultPaperIds} />
-            <SectionMore />
           </div>
         </section>
 
@@ -173,11 +182,12 @@ export async function Homepage() {
             </div>
             {projects.length === 0 ? <p className="sr-only">公开项目资料待配置。</p> : null}
             <ul className={styles.materialGrid} aria-hidden={projects.length === 0}>
-              {projects.length ? projects.map(({ key, title, href }) => (
-                <li className={styles.materialCard} key={key}>
+              {projects.length ? projects.map(({ key, title }) => (
+                <li className={`${styles.materialCard} ${styles.materialCardClickable}`} key={key}>
                   <span className={styles.materialBadge}>PDF</span>
                   <span className={styles.materialTitle}>{title}</span>
-                  <Link className={styles.materialRead} href={href} prefetch={false}>在线阅读</Link>
+                  <span className={styles.materialRead} aria-hidden="true">在线阅读</span>
+                  <PublicStudyOpenButton className={styles.materialCardClick} kind={key.startsWith("official:") ? "official" : "ai"} id={key.slice(key.indexOf(":") + 1)} label={`在线阅读 ${title}`}>{null}</PublicStudyOpenButton>
                 </li>
               )) : studyMaterialSlots.map((slot) => (
                 <li className={styles.materialCard} key={slot}>
@@ -187,7 +197,7 @@ export async function Homepage() {
                 </li>
               ))}
             </ul>
-            <SectionMore />
+            <SectionMore href="/study-buddy" />
           </div>
         </section>
 
@@ -196,9 +206,11 @@ export async function Homepage() {
             <HomepageCommunityCarousel
               title={config.community.title}
               subtitle={config.community.subtitle}
-              screenshots={slideshowImages(config.community.images)}
+              screenshots={slideshowImages(config.community.images).map((image) => ({ ...image, alt: "" }))}
               intervalMs={config.community.seconds * 1000}
+              guest={!user}
             />
+            <HomepageCommunityMembers members={communityMembers} title={config.community.membersTitle} />
           </div>
         </section>
 
@@ -213,7 +225,6 @@ export async function Homepage() {
                 <article className={styles.policyFeatured}>
                   <span className={styles.policyTag}>重点推荐</span>
                   <div className={styles.policyFeaturedCopy}>
-                    <p className={styles.policyFeaturedMeta}>{featured.regionOption.label} · {featured.examYear} 年 · {featured.categoryOption.label}</p>
                     <h3><Link href={policyArticlePath(featured.article.slug, featured.regionOption.provinceCode)}>{featured.title}</Link></h3>
                     {featured.summary ? <p className={styles.policyExcerpt}>{featured.summary}</p> : null}
                   </div>

@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState, type ChangeEvent } from "react";
 import { useFormStatus } from "react-dom";
-import type { policyArticleSchema } from "@/lib/policy-article-config";
+import { policyDateTimeInput, type policyArticleSchema } from "@/lib/policy-article-config";
 import type { listPolicyOptions } from "@/lib/policy-articles";
 import type { z } from "zod";
 import { deletePolicyArticle, savePolicyDraft } from "./actions";
@@ -19,16 +19,18 @@ function DeletePolicyConfirmation({ action }: { action: () => Promise<void> }) {
   );
 }
 
-export function PolicyArticleForm({ article, currentYear, options }: {
-  article?: Omit<Values, "examYear" | "author" | "sourceName" | "sourceUrl"> & {
+export function PolicyArticleForm({ article, currentYear, currentTime, options }: {
+  article?: Omit<Values, "examYear" | "publishedAt" | "author" | "sourceName" | "sourceUrl"> & {
     id: string;
     revision: number;
     examYear: number;
+    publishedAt: Date;
     author: string | null;
     sourceName: string | null;
     sourceUrl: string | null;
   };
   currentYear: number;
+  currentTime: string;
   options: Awaited<ReturnType<typeof listPolicyOptions>>;
 }) {
   const regions = options.filter(({ kind }) => kind === "region");
@@ -36,10 +38,10 @@ export function PolicyArticleForm({ article, currentYear, options }: {
   const [values, setValues] = useState<Values>(article ? {
     title: article.title, region: article.region, examYear: String(article.examYear), category: article.category,
     author: article.author ?? "", summary: article.summary, body: article.body,
-    sourceName: article.sourceName ?? "", sourceUrl: article.sourceUrl ?? ""
+    sourceName: article.sourceName ?? "", sourceUrl: article.sourceUrl ?? "", publishedAt: policyDateTimeInput(article.publishedAt)
   } : {
     title: "", region: regions[0]?.id ?? "", examYear: String(currentYear), category: categories[0]?.id ?? "",
-    author: "", summary: "", body: "", sourceName: "", sourceUrl: ""
+    author: "", summary: "", body: "", sourceName: "", sourceUrl: "", publishedAt: currentTime
   });
   const [error, action, pending] = useActionState(savePolicyDraft.bind(null, article?.id ?? null, article?.revision ?? 0), "");
   const deleteDialog = useRef<HTMLDialogElement>(null);
@@ -87,6 +89,11 @@ export function PolicyArticleForm({ article, currentYear, options }: {
             <input {...bind("author")} maxLength={80} className={compactInputStyle} />
           </label>
         </div>
+        <label className={fieldStyle}>
+          发布时间（北京时间）
+          <input {...bind("publishedAt")} type="datetime-local" required className={compactInputStyle} aria-describedby="policy-published-at-help" />
+          <span id="policy-published-at-help" className="text-xs font-normal text-slate-500">用于前台展示和排序，设置未来时间不会定时发布。</span>
+        </label>
         <label className={fieldStyle}>
           摘要（选填）
           <textarea {...bind("summary")} maxLength={240} rows={2} className={`${compactInputStyle} resize-y leading-5`} />

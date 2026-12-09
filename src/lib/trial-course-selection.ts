@@ -2,6 +2,8 @@ export type TrialCourseSelection = { regionId: string; majorId: string; publicSu
 
 export const trialIdPattern = /^[a-zA-Z0-9_-]{1,80}$/;
 
+const directStudentReturnPath = /^\/(?:study-buddy\/(?:materials\/)?[a-zA-Z0-9_-]+|students\/[a-zA-Z0-9_-]{1,80})$/;
+
 export function readTrialSelection(regionId: unknown, majorId: unknown, publicSubjectId?: unknown): TrialCourseSelection | null {
   return typeof regionId === "string" && trialIdPattern.test(regionId) &&
     typeof majorId === "string" && trialIdPattern.test(majorId)
@@ -31,6 +33,11 @@ export function readStudentReturnTo(value: unknown) {
   if (typeof value !== "string" || value.length > 1500 || !value.startsWith("/") || /^\/\/|[\\\u0000-\u0020\u007f]/.test(value)) return null;
   const target = new URL(value, "https://student.invalid");
   if (target.origin !== "https://student.invalid") return null;
-  const allowed = /^\/(?:course-center(?:\/(?:knowledge-map|english-past-exams))?|learn(?:\/(?:guest\/)?[a-zA-Z0-9_-]+(?:\/(?:result|guide))?)?|mock-tests\/special|study-buddy|buddy-circle|me|help)$/.test(target.pathname);
+  const allowed = directStudentReturnPath.test(target.pathname) ||
+    /^\/(?:course-center(?:\/(?:knowledge-map|english-past-exams))?|learn(?:\/(?:guest\/)?[a-zA-Z0-9_-]+(?:\/(?:result|guide))?)?|mock-tests\/special|study-buddy|buddy-circle|me|help)$/.test(target.pathname);
   return allowed ? target.pathname + target.search + target.hash : null;
+}
+
+export function canReturnWithoutLearningPlan(destination: string) {
+  return directStudentReturnPath.test(destination.split(/[?#]/, 1)[0]);
 }
