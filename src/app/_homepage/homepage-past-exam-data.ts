@@ -64,6 +64,19 @@ export async function getHomepagePastExamCatalog() {
 
 export type HomepagePastExamCatalog = Awaited<ReturnType<typeof getHomepagePastExamCatalog>>;
 
+export function filterHomepagePastExamCatalog(catalog: HomepagePastExamCatalog, selectedPaperIds: string[]): HomepagePastExamCatalog {
+  const selected = new Set(selectedPaperIds);
+  return catalog.map((region) => ({
+    ...region,
+    publicSubjects: region.publicSubjects.map((subject) => ({
+      ...subject, papers: subject.papers.filter(({ id }) => selected.has(id))
+    })),
+    majors: region.majors.map((major) => ({
+      ...major, papers: major.papers.filter(({ id }) => selected.has(id))
+    }))
+  }));
+}
+
 export function listIndexPastExamGroups(catalog: HomepagePastExamCatalog) {
   return catalog.map(({ id, name, publicSubjects, majors }) => ({
     id, name,

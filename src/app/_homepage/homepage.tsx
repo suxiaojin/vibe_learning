@@ -24,7 +24,8 @@ import { HomepageCarousel } from "./homepage-carousel";
 import { HomepageCommunityCarousel } from "./homepage-community-carousel";
 import { HomepageCommunityMembers } from "./homepage-community-members";
 import { HomepageHeader } from "./homepage-header";
-import { getHomepagePastExamCatalog, listIndexPastExamGroups } from "./homepage-past-exam-data";
+import { HomepageWechatQr } from "./homepage-wechat-qr";
+import { filterHomepagePastExamCatalog, getHomepagePastExamCatalog, listIndexPastExamGroups } from "./homepage-past-exam-data";
 import { HomepagePastExams } from "./homepage-past-exams";
 import styles from "./homepage.module.css";
 
@@ -75,9 +76,7 @@ function HomepageFooter({ config }: { config: IndexConfig["footer"] }) {
             {contactTitle || email || phone ? <div className={styles.contact}>
               {contactTitle ? <h2>{contactTitle}</h2> : null}
               {email ? <p><Mail aria-hidden="true" size={17} />{emailLabel ? <span>{emailLabel}</span> : null}<a href={`mailto:${email}`}>{email}</a></p> : null}
-              {phone ? <div className={styles.contactRow}><Phone aria-hidden="true" size={17} /><span>微信&amp;电话：</span>{qrUrl ? <span className={styles.wechatPhone} tabIndex={0} aria-describedby="footer-wechat-qr">
-                {phone}<span className={styles.wechatPopup} id="footer-wechat-qr" role="tooltip"><Image src={qrUrl} alt="微信二维码" width={128} height={128} unoptimized /></span>
-              </span> : <span>{phone}</span>}</div> : null}
+              {phone ? <div className={styles.contactRow}><Phone aria-hidden="true" size={17} /><span>微信&amp;电话：</span>{qrUrl ? <HomepageWechatQr phone={phone} src={qrUrl} /> : <span>{phone}</span>}</div> : null}
             </div> : null}
           </div>
         </div>
@@ -119,6 +118,7 @@ export async function Homepage() {
     return project ? [project] : [];
   });
   const defaultPaperIds = getIndexFeaturedPaperIds(config.papers, listIndexPastExamGroups(pastExamCatalog));
+  const visiblePastExamCatalog = filterHomepagePastExamCatalog(pastExamCatalog, defaultPaperIds);
 
   return (
     <div className={styles.page}>
@@ -170,7 +170,7 @@ export async function Homepage() {
               <h2 id="past-papers-title">{config.papers.title}</h2>
               {config.papers.subtitle ? <p>{config.papers.subtitle}</p> : null}
             </div>
-            <HomepagePastExams catalog={pastExamCatalog} defaultPaperIds={defaultPaperIds} />
+            <HomepagePastExams catalog={visiblePastExamCatalog} defaultPaperIds={defaultPaperIds} />
           </div>
         </section>
 

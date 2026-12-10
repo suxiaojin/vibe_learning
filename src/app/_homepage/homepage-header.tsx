@@ -3,7 +3,7 @@
 import { BookOpenCheck, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { indexNavItems as navigation, indexThemeColor, type IndexConfig } from "@/lib/index-homepage-config";
+import { indexImageUrl, indexNavItems as navigation, indexThemeColor, type IndexConfig } from "@/lib/index-homepage-config";
 import styles from "./homepage.module.css";
 
 export function HomepageHeader({ config, onHomepage = true, account = null }: { config: IndexConfig["header"]; onHomepage?: boolean; account?: { image: string; name: string } | null }) {
@@ -84,7 +84,7 @@ export function HomepageHeader({ config, onHomepage = true, account = null }: { 
     <header className={styles.header} ref={headerRef} data-hidden={hidden} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }} onPointerEnter={() => setHidden(false)} onFocusCapture={() => setHidden(false)}>
       <div className={`${styles.container} ${styles.headerInner}`}>
         <div className={styles.brand}>
-          <BookOpenCheck aria-hidden="true" size={23} />
+          {config.logo ? <img className={styles.headerLogo} src={indexImageUrl(config.logo)} alt="" width={26} height={26} /> : <BookOpenCheck aria-hidden="true" size={23} />}
           <span>{config.brand}</span>
         </div>
         <nav aria-label="首页栏目" className={styles.nav}>

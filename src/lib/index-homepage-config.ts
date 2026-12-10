@@ -34,7 +34,7 @@ const stockImages: Record<string, string> = {
 };
 
 export function isIndexUploadSlot(slot: string) {
-  return /^index-(hero|community|wechat|logo|course)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slot);
+  return /^index-(header|hero|community|wechat|logo|course)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slot);
 }
 
 export function indexImageUrl(slot: string) {
@@ -83,9 +83,14 @@ const defaultTitles = {
   policies: "政策资讯"
 };
 const defaultCommunityMembersTitle = "推荐用户";
+const defaultBrowserTitle = "Vibe Learning - 专转本与专升本备考";
 
 export const indexSectionSchemas = {
-  header: z.object({ theme, brand: label, login: label, register: label, nav: z.array(label).length(indexNavItems.length) }),
+  header: z.object({
+    theme, brand: label, login: label, register: label, nav: z.array(label).length(indexNavItems.length),
+    browserTitle: label.default(defaultBrowserTitle),
+    logo: z.string().refine((value) => !value || (value.startsWith("index-header-") && isIndexUploadSlot(value))).default("")
+  }),
   hero: z.object({ seconds: intervalSeconds, images: z.array(image).min(1) }),
   courses: z.union([
     z.object({ title: label.default(defaultTitles.courses), subtitle: description, cards: courseCards }),
@@ -122,7 +127,7 @@ export type IndexConfig = { [K in IndexSection]: z.infer<(typeof indexSectionSch
 export type IndexImage = IndexConfig["hero"]["images"][number];
 
 export const indexDefaults: IndexConfig = {
-  header: { theme: "original", brand: "Vibe Learning", login: "登录", register: "注册", nav: indexNavItems.map(({ label }) => label) },
+  header: { theme: "original", brand: "Vibe Learning", login: "登录", register: "注册", nav: indexNavItems.map(({ label }) => label), browserTitle: defaultBrowserTitle, logo: "" },
   hero: { seconds: 5.5, images: [
     { slot: "hero-courses", alt: "青绿色小狐狸沿着学习台阶走向旗帜" },
     { slot: "hero-papers", alt: "青绿色小狐狸在书桌前做练习卷" },

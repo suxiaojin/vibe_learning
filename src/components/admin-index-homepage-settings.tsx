@@ -65,6 +65,16 @@ function HeaderFields({ config }: { config: IndexConfig["header"] }) {
   return <div className="grid gap-4 xl:grid-cols-2">
     <ThemeField value={config.theme} />
     <TextField name="brand" label="站点名称" value={config.brand} required />
+    <TextField name="browserTitle" label="首页浏览器标签页标题" value={config.browserTitle} required />
+    <div className="space-y-2 border border-slate-200 p-3">
+      <input name="logo" type="hidden" value={config.logo} />
+      {config.logo ? <img src={indexImageUrl(config.logo)} alt="当前页眉站点图标" className="size-12 object-contain" /> : <p className="text-sm text-slate-500">当前使用默认站点图标</p>}
+      <label className="grid gap-1 text-sm font-semibold text-slate-700">上传页眉站点图标
+        <input className="input rounded-none" type="file" name="logoFile" accept={imageAccept} />
+      </label>
+      <p className="text-xs text-slate-500">支持 PNG、JPG、WebP，单张最大 5MB。</p>
+      {config.logo ? <label className="flex items-center gap-2 text-sm"><input name="resetLogo" type="checkbox" />恢复默认图标</label> : null}
+    </div>
     {indexNavItems.map(({ id, label }, index) => (
       <TextField key={id} name="nav" label={`导航 · ${label}`} value={config.nav[index]} required />
     ))}
@@ -321,7 +331,7 @@ export function AdminIndexHomepageSettings({ config, regions, papers, projects, 
 }) {
   return (
     <AdminSettingsSectionLayout title="首页配置" sections={[...indexSections]} initialSection={initialSection}>
-      <Panel section="header" description="设置顶部颜色与导航文字，颜色取自闯关配色。"><HeaderFields config={config.header} /></Panel>
+      <Panel section="header" description="设置页眉图标、首页标签页标题、顶部颜色与导航文字，颜色取自闯关配色。"><HeaderFields config={config.header} /></Panel>
       <Panel section="hero" description="按列表顺序展示首页轮播图片。图片支持 PNG、JPG、WebP，单张最大 5MB。"><CarouselFields config={config.hero} keepOne /></Panel>
       <Panel section="courses" heading={config.courses.title} subtitle={config.courses.subtitle} description="最多展示五张卡片。空位显示占位，选中的课程按卡片顺序展示。">
         <CourseFields regions={regions} cards={config.courses.cards} />

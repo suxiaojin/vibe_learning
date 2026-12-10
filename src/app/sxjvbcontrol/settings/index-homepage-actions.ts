@@ -67,6 +67,7 @@ async function uploadImage(form: FormData, input: string, prefix: string, upload
 }
 
 function imageSlots(section: IndexSection, value: IndexConfig[IndexSection]) {
+  if (section === "header") return [(value as IndexConfig["header"]).logo].filter(Boolean);
   if (section === "hero" || section === "community") return (value as IndexConfig["hero"]).images.map(({ slot }) => slot);
   if (section === "courses") return (value as IndexConfig["courses"]).cards.flatMap(({ iconSlot }) => iconSlot ? [iconSlot] : []);
   if (section === "footer") {
@@ -78,11 +79,15 @@ function imageSlots(section: IndexSection, value: IndexConfig[IndexSection]) {
 
 async function parseSection(form: FormData, section: IndexSection, uploads: Upload[]) {
   switch (section) {
-    case "header":
+    case "header": {
+      const newLogo = await uploadImage(form, "logoFile", "header", uploads);
       return {
         theme: field(form, "theme"), brand: field(form, "brand"), login: field(form, "login"), register: field(form, "register"),
-        nav: form.getAll("nav").map((value) => typeof value === "string" ? value : "")
+        nav: form.getAll("nav").map((value) => typeof value === "string" ? value : ""),
+        browserTitle: field(form, "browserTitle"),
+        logo: newLogo || (form.has("resetLogo") ? "" : field(form, "logo"))
       };
+    }
     case "hero":
     case "community": {
       const images = [];
@@ -218,6 +223,7 @@ export async function saveIndexHomepageSection(form: FormData) {
 
   revalidatePath("/index");
   revalidatePath("/homepage");
+  if (section === "header") revalidatePath("/policies", "layout");
   revalidatePath("/sxjvbcontrol/settings");
   redirect(`${path}&notice=index-settings-saved`);
 }

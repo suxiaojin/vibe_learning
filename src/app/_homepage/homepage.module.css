@@ -35,6 +35,7 @@
 .headerInner { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 30px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 23px; font-weight: 800; letter-spacing: -.5px; }
 .brand svg { color: #91d6bc; flex-shrink: 0; }
+.headerLogo { display: block; width: 26px; height: 26px; flex-shrink: 0; object-fit: contain; }
 .nav { align-self: stretch; min-width: 0; }
 .nav ul { display: flex; align-items: stretch; justify-content: center; height: 100%; margin: 0; padding: 0; gap: clamp(14px, 2.45vw, 36px); list-style: none; }
 .nav a { position: relative; display: grid; height: 100%; min-height: 48px; align-items: center; color: #c6d9d2; font-size: 14px; font-weight: 600; white-space: nowrap; }
@@ -140,8 +141,6 @@
 .paperFilter:disabled { background: #edf3ef; color: var(--muted); opacity: 1; }
 .paperGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .paperGrid .paperColumnTitle { margin-bottom: 10px; color: var(--muted); font-size: 14px; font-weight: 750; }
-.paperColumnFilter { margin-bottom: 10px; }
-.paperColumnFilter .paperFilter { width: 100%; min-width: 0; }
 .paperRows { display: grid; gap: 10px; }
 .paperRow { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 62px; border: 1px solid var(--edge); border-radius: 11px; background: #fff; padding: 9px 14px; text-align: left; box-shadow: 0 2px 6px #102a240b; }
 .paperRow:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -281,8 +280,10 @@
 .contact svg { flex-shrink: 0; }
 .wechatPhone { position: relative; cursor: help; }
 .wechatPhone:focus-visible { outline: 2px solid #91d6bc; outline-offset: 3px; }
-.wechatPopup { position: absolute; left: 100%; bottom: -4px; z-index: 10; display: none; padding-left: 10px; }
-.wechatPopup img { display: block; width: 128px; height: 128px; border: 4px solid #fff; border-radius: 8px; background: #fff; box-shadow: 0 6px 22px #0003; }
+.wechatPopup { position: absolute; left: 100%; bottom: -4px; z-index: 10; display: none; box-sizing: border-box; width: 138px; padding-left: 10px; }
+.wechatPopup button { display: block; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.wechatPopup button:focus-visible { outline: 2px solid #096b57; outline-offset: 3px; }
+.wechatPopup img { display: block; box-sizing: border-box; width: 128px; max-width: none; height: 128px; border: 4px solid #fff; border-radius: 8px; background: #fff; object-fit: contain; box-shadow: 0 6px 22px #0003; }
 .wechatPhone:hover .wechatPopup, .wechatPhone:focus-within .wechatPopup { display: block; }
 .footerBottom { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; border-top: 1px solid #3c544d; padding-block: 10px; color: #bfd2ca; font-size: 13px; }
 .footerBottomItem { display: inline-flex; align-items: center; gap: 12px; }
@@ -321,11 +322,13 @@
   .practiceActions { gap: 4px; padding-top: 14px; }
   .footerMain { grid-template-columns: 1fr; gap: 14px; padding-block: 18px; }
   .footerContacts { justify-content: center; }
+  .wechatPopup { width: 90px; }
   .wechatPopup img { width: 80px; height: 80px; }
 }
 
 @media (max-width: 360px) {
   .contact p, .contactRow { transform: translateX(-32px); }
+  .wechatPopup { width: 66px; }
   .wechatPopup img { width: 56px; height: 56px; }
 }
 

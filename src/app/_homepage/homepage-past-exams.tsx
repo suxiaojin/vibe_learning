@@ -13,9 +13,8 @@ import styles from "./homepage.module.css";
 type Course = HomepagePastExamCatalog[number]["publicSubjects"][number];
 type FilterOption = { id: string; name: string };
 
-function PaperFilter({ label, emptyLabel = label, options, value, onChange }: {
+function PaperFilter({ label, options, value, onChange }: {
   label: string;
-  emptyLabel?: string;
   options: FilterOption[];
   value: string;
   onChange: (id: string) => void;
@@ -29,7 +28,7 @@ function PaperFilter({ label, emptyLabel = label, options, value, onChange }: {
       onChange={(event) => onChange(event.target.value)}
       disabled={!options.length}
     >
-      <option value="">{emptyLabel}</option>
+      <option value="">{label}</option>
       {options.map(({ id, name }) => (
         <option value={id} key={id}>{name}</option>
       ))}
@@ -37,37 +36,20 @@ function PaperFilter({ label, emptyLabel = label, options, value, onChange }: {
   );
 }
 
-function PaperColumn({ label, papers = [], placeholder, filterable, pendingId, onOpen }: {
+function PaperColumn({ label, papers = [], placeholder, pendingId, onOpen }: {
   label: string;
   papers?: Course["papers"];
   placeholder: string;
-  filterable: boolean;
   pendingId: string | null;
   onOpen: (id: string) => void;
 }) {
-  const [paperId, setPaperId] = useState("");
-  const showFilter = filterable && papers.length > 1;
-  const selectedPaper = showFilter ? papers.find(({ id }) => id === paperId) : undefined;
-  const visiblePapers = selectedPaper ? [selectedPaper] : papers;
-
   return (
     <div role="group" aria-label={label}>
       <h3 className={styles.paperColumnTitle}>{label}</h3>
-      {showFilter ? (
-        <div className={styles.paperColumnFilter}>
-          <PaperFilter
-            label={`筛选${label}`}
-            emptyLabel="全部题库"
-            options={papers.map(({ id, title, year }) => ({ id, name: year == null ? title : `${title}（${year} 年）` }))}
-            value={selectedPaper?.id ?? ""}
-            onChange={setPaperId}
-          />
-        </div>
-      ) : null}
       <div aria-live="polite">
-        {visiblePapers.length ? (
+        {papers.length ? (
           <ul className={styles.paperRows}>
-            {visiblePapers.map(({ id, title, year }) => (
+            {papers.map(({ id, title, year }) => (
               <li key={id}>
                 <button className={styles.paperRow} type="button" disabled={Boolean(pendingId)} onClick={() => onOpen(id)}>
                   <span className={styles.paperIcon}><FileText aria-hidden="true" size={18} /></span>
@@ -145,19 +127,17 @@ export function HomepagePastExams({ catalog, defaultPaperIds }: { catalog: Homep
           key={`public:${publicSubject?.id ?? ""}`}
           label="公共课题库"
           papers={region ? publicSubject?.papers : defaultPapers("publicSubjects")}
-          filterable={Boolean(publicSubject)}
           pendingId={pendingId}
           onOpen={openPaper}
-          placeholder={region ? (publicSubjects.length ? "请选择公共课" : "暂无公共课真题") : regionPlaceholder}
+          placeholder={publicSubject ? "暂无已配置的公共课题库" : region ? (publicSubjects.length ? "请选择公共课" : "暂无公共课真题") : defaultPaperIds.length ? regionPlaceholder : "暂无已配置的公共课题库"}
         />
         <PaperColumn
           key={`major:${major?.id ?? ""}`}
           label="专业课题库"
           papers={region ? major?.papers : defaultPapers("majors")}
-          filterable={Boolean(major)}
           pendingId={pendingId}
           onOpen={openPaper}
-          placeholder={region ? (majors.length ? "请选择专业课" : "暂无专业课真题") : regionPlaceholder}
+          placeholder={major ? "暂无已配置的专业课题库" : region ? (majors.length ? "请选择专业课" : "暂无专业课真题") : defaultPaperIds.length ? regionPlaceholder : "暂无已配置的专业课题库"}
         />
       </div>
       <dialog ref={noticeRef} onClose={() => setNotice(null)} onClick={(event) => { if (event.target === event.currentTarget) noticeRef.current?.close(); }}
