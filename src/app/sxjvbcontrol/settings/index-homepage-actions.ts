@@ -85,6 +85,7 @@ async function parseSection(form: FormData, section: IndexSection, uploads: Uplo
         theme: field(form, "theme"), brand: field(form, "brand"), login: field(form, "login"), register: field(form, "register"),
         nav: form.getAll("nav").map((value) => typeof value === "string" ? value : ""),
         browserTitle: field(form, "browserTitle"),
+        metaDescription: field(form, "metaDescription"),
         logo: newLogo || (form.has("resetLogo") ? "" : field(form, "logo"))
       };
     }
