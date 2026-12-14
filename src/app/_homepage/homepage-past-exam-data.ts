@@ -1,15 +1,16 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { indexCourseKey } from "@/lib/index-homepage-config";
 
-type PaperSummary = { id: string; title: string; year: number | null; diamondPrice: number };
+type PaperSummary = { id: string; title: string; year: number | null; diamondPrice: number; publicDetailPublished: boolean };
 
 function courseWithPapers(id: string, name: string, papersByCourse: Map<string, PaperSummary[]>) {
   const papers = papersByCourse.get(id);
   return papers ? [{ id, name, papers }] : [];
 }
 
-export async function getHomepagePastExamCatalog() {
-  const regions = await prisma.region.findMany({
+export async function getHomepagePastExamCatalog(db: Pick<Prisma.TransactionClient, "region"> = prisma) {
+  const regions = await db.region.findMany({
     where: { status: "active" },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     select: {
@@ -28,7 +29,10 @@ export async function getHomepagePastExamCatalog() {
       examPapers: {
         where: { paperType: "real_exam", status: "published", isCrossRegionCopy: false },
         orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { id: "asc" }],
-        select: { id: true, title: true, year: true, diamondPrice: true, ownerType: true, publicSubjectId: true, majorId: true }
+        select: {
+          id: true, title: true, year: true, diamondPrice: true, ownerType: true,
+          publicSubjectId: true, majorId: true, publicDetailPublished: true
+        }
       }
     }
   });

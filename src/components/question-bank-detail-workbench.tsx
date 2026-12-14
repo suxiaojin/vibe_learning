@@ -106,6 +106,7 @@ type QuestionBankDetailWorkbenchProps = {
   paperId: string;
   paperTitle: string;
   ownerHref: string;
+  publicDetailHref?: string;
   questionTypes: QuestionBankQuestionTypeConfig[];
   knowledgeTree: KnowledgeTreeCourse[];
   questions: QuestionRow[];
@@ -1849,7 +1850,9 @@ function QuestionTypeConfigDialog({
   );
 }
 
-export function QuestionBankDetailWorkbench({ allowFillBlankScoring, ownerName, paperId, paperTitle, ownerHref, questionTypes, knowledgeTree, questions }: QuestionBankDetailWorkbenchProps) {
+export function QuestionBankDetailWorkbench({
+  allowFillBlankScoring, ownerName, paperId, paperTitle, ownerHref, publicDetailHref, questionTypes, knowledgeTree, questions
+}: QuestionBankDetailWorkbenchProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const focusedQuestionId = searchParams.get("question");
@@ -2325,6 +2328,12 @@ export function QuestionBankDetailWorkbench({ allowFillBlankScoring, ownerName, 
               );
             })}
           </div>
+          {publicDetailHref ? (
+            <Link href={publicDetailHref} className="grid min-h-[54px] place-items-center gap-1 px-1 py-2 text-center text-xs font-medium text-[#071b38] hover:bg-[#f3f7fc] hover:text-[#006aff] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#006aff]">
+              <FileText size={22} aria-hidden="true" />
+              公开试卷详情
+            </Link>
+          ) : null}
         </aside>
 
         <section className="h-full overflow-y-auto border-r border-[#d7dee8] bg-[#eef3f8] px-3 pb-16 pt-0 overscroll-contain">

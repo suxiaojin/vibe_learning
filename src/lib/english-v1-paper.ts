@@ -56,6 +56,11 @@ function paragraphs(value: string) {
   }).join("");
 }
 
+export function getEnglishImportSection(stem: string) {
+  const marker = stem.match(sectionMarker);
+  return marker ? labels.get(marker[1]) : undefined;
+}
+
 export function englishImportStemBody(stem: string) {
   const text = stem.trim();
   const marker = text.match(sectionMarker);

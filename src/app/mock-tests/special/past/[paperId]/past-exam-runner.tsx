@@ -5,9 +5,11 @@ import { ArrowUpToLine, BookOpenCheck, ChevronDown, ChevronLeft, ChevronUp } fro
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { PastExamQuestionActions } from "./past-exam-question-actions";
 import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
+import { PastExamTypeNavigation } from "@/components/past-exam-type-navigation";
 import { RichTextContent } from "@/components/rich-text-content";
 import { pastExamStorageKey } from "@/app/mock-tests/special/past-exam-list";
-import { getQuestionBankTypeLabel, type QuestionBankQuestionTypeConfig } from "@/lib/question-bank-types";
+import { getPastExamQuestionGroups } from "@/lib/past-exam-question-groups";
+import type { QuestionBankQuestionTypeConfig } from "@/lib/question-bank-types";
 
 type Question = { id: string; type: string; stem: string; options: unknown; answer: unknown; analysis: string; showAnalysis: boolean; showAiExplanation: boolean; score: number | null; section?: string; number?: number; material?: string; wordBank?: "start" | "continuation" };
 type Status = "correct" | "wrong" | "submitted";
@@ -45,27 +47,14 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
   const [runId, setRunId] = useState("");
   const [ready, setReady] = useState(false);
   const [answerCardOpen, setAnswerCardOpen] = useState(true);
-  const [activeGroupIndex, setActiveGroupIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [answerView, setAnswerView] = useState(false);
   const [selectedQuestionIndex, setSelectedQuestionIndex] = useState<number | null>(null);
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, boolean>>({});
-  const groups = useMemo(() => {
-    if (englishExam) {
-      return englishExam.sections.map(({ key, label }) => ({
-        label,
-        indices: questions.flatMap((question, index) => question.section === key ? [index] : [])
-      }));
-    }
-    const groups: Array<{ type: string; label: string; indices: number[] }> = [];
-    questions.forEach((question, index) => {
-      const group = henanMath ? groups.find(({ type }) => type === question.type) : groups.at(-1);
-      if (group?.type === question.type) group.indices.push(index);
-      else groups.push({ type: question.type, label: getQuestionBankTypeLabel(question.type, questionTypes), indices: [index] });
-    });
-    return groups;
-  }, [englishExam, henanMath, questions, questionTypes]);
+  const groups = useMemo(() => getPastExamQuestionGroups(questions, questionTypes, {
+    englishSections: englishExam?.sections, mergeTypes: henanMath
+  }).map((group, index) => ({ ...group, id: `group-${index}` })), [englishExam, henanMath, questions, questionTypes]);
   const count = questions.filter((q) => (answers[q.id] || []).some((v) => v.trim())).length;
   const submitted = Object.keys(results).length > 0;
   const showResult = submitted && !answerView;
@@ -103,22 +92,6 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     window.history.pushState(null, "", url);
     window.scrollTo({ top: 0 });
   }
-  useEffect(() => {
-    function updateActiveGroup() {
-      let current = 0;
-      for (let index = 0; index < groups.length; index++) {
-        const section = document.getElementById(`group-${index}`);
-        if (section && section.getBoundingClientRect().top <= 96) current = index;
-      }
-      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
-        current = Math.max(0, groups.length - 1);
-      }
-      setActiveGroupIndex(current);
-    }
-    updateActiveGroup();
-    window.addEventListener("scroll", updateActiveGroup, { passive: true });
-    return () => window.removeEventListener("scroll", updateActiveGroup);
-  }, [groups]);
   useEffect(() => {
     if (guestMode) { setRunId(newRunId()); setReady(true); return; }
     try {
@@ -215,13 +188,13 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
         <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={guestMode ? "/index#past-papers" : englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>
         <h1 className="pb-6 pt-3 text-center text-2xl font-bold">{showResult ? "【历年真题-试题解析】" : ""}{title}</h1>
       </header>
-      <nav aria-label="题型导航" className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-7 overflow-x-auto rounded-b-2xl border-b border-slate-100 bg-white px-8">{groups.map((group, i) => <a key={i} href={`#group-${i}`} aria-current={activeGroupIndex === i ? "location" : undefined} onClick={() => setActiveGroupIndex(i)} className={`whitespace-nowrap border-b-2 px-1 py-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 ${activeGroupIndex === i ? "border-teal text-teal" : "border-transparent text-slate-600 hover:border-teal hover:text-teal"}`}>{group.label}</a>)}</nav>
+      <PastExamTypeNavigation sections={groups} />
       <div className={`mt-6 grid items-start gap-6 ${englishExam || henanMath ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]" : "grid-cols-[minmax(0,1fr)_300px]"}`}>
-        <div className="min-w-0 space-y-5">{groups.map((group, groupIndex) => {
+        <div className="min-w-0 space-y-5">{groups.map((group) => {
           const section = questions[group.indices[0]]?.section;
           const separateMaterials = Boolean(englishExam && section && ["reading", "cloze", "judgment"].includes(section));
           const materialGroups = separateMaterials ? groupByMaterial(group.indices, questions) : [{ indices: group.indices, material: undefined }];
-          return <section id={`group-${groupIndex}`} key={groupIndex} className={`scroll-mt-20 overflow-hidden rounded-2xl bg-white ${group.indices.some((index) => questions[index].wordBank) ? "grid grid-cols-5" : ""}`}>
+          return <section id={group.id} key={group.id} className={`scroll-mt-20 overflow-hidden rounded-2xl bg-white ${group.indices.some((index) => questions[index].wordBank) ? "grid grid-cols-5" : ""}`}>
           <h2 className="col-span-full rounded-t-2xl bg-orange-50 px-6 py-4 font-semibold">{group.label}{!englishExam && <> <span className="ml-2 text-sm font-normal text-slate-500">共 {group.indices.length} 题</span></>}</h2>
           {materialGroups.map((materialGroup, materialIndex) => <div key={materialIndex} className={materialGroup.material ? "scroll-mt-20" : "contents"}>
           {materialGroup.material && <div className="border-t border-slate-100 px-6 py-4">

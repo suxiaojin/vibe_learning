@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { QuestionBankDetailWorkbench, type KnowledgeTreeCourse } from "@/components/question-bank-detail-workbench";
 import { EnglishV1Workbench } from "@/components/english-v1-workbench";
 import { requireAdmin } from "@/lib/auth";
@@ -206,14 +207,20 @@ export default async function QuestionBankDetailPage({
       }
     }
   });
+  const publicDetailHref = paper.paperType === "real_exam" && !paper.isCrossRegionCopy
+    ? `/sxjvbcontrol/question-banks/${paper.id}/public-detail`
+    : undefined;
   if (paper.questionBankStructure === "english_v1") {
+    const publicDetailLink = publicDetailHref ? (
+      <Link href={publicDetailHref} className="secondary-button mb-4 w-fit rounded-none">公开试卷详情</Link>
+    ) : null;
     try {
-      return <EnglishV1Workbench key={paper.id} sample={readEnglishPaper(paper).sample} paperId={paper.id} returnHref={ownerHref(paper)} />;
+      return <>{publicDetailLink}<EnglishV1Workbench key={paper.id} sample={readEnglishPaper(paper).sample} paperId={paper.id} returnHref={ownerHref(paper)} /></>;
     } catch (error) {
       if (!(error instanceof EnglishPaperError)) throw error;
       return (
-        <EnglishV1Workbench key={paper.id} sample={null} paperId={paper.id}
-          returnHref={ownerHref(paper)} loadError={error.message} />
+        <>{publicDetailLink}<EnglishV1Workbench key={paper.id} sample={null} paperId={paper.id}
+          returnHref={ownerHref(paper)} loadError={error.message} /></>
       );
     }
   }
@@ -251,6 +258,7 @@ export default async function QuestionBankDetailPage({
       paperId={paper.id}
       paperTitle={paper.title}
       ownerHref={ownerHref(paper)}
+      publicDetailHref={publicDetailHref}
       questionTypes={configuredQuestionTypes || resolveQuestionBankQuestionTypes(paperQuestionTypeText(paper))}
       knowledgeTree={knowledgeCourses.map(toKnowledgeTreeCourse)}
       questions={paper.questions.map((item) => {

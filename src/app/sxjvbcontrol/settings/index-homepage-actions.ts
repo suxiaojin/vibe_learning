@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getHomepagePastExamCatalog } from "@/app/_homepage/homepage-past-exam-data";
+import { getHomepagePastExamCatalog, listIndexPastExamGroups } from "@/app/_homepage/homepage-past-exam-data";
 import { requireAdmin } from "@/lib/auth";
 import { HomepageMediaError, prepareHomepageMedia } from "@/lib/homepage-media";
 import {
-  indexDefaults, indexImageUrl, indexSectionSchemas, indexSections, indexSettingKey, isIndexUploadSlot, readIndexSection,
+  getIndexFeaturedPaperIds, indexDefaults, indexImageUrl, indexSectionSchemas, indexSections, indexSettingKey, isIndexUploadSlot, readIndexSection,
   type IndexConfig, type IndexSection
 } from "@/lib/index-homepage-config";
 import { indexCommunityStudentWhere, listIndexBuddyProjects, listIndexCourseRegions } from "@/lib/index-homepage";
@@ -200,6 +200,21 @@ export async function saveIndexHomepageSection(form: FormData) {
           return { ...card, iconSlot: (card.iconSlot ?? previousIcon) || undefined };
         }) };
       }
+      if (section === "papers") {
+        const { paperIds } = parsed.data as IndexConfig["papers"];
+        const oldPapers = previous as IndexConfig["papers"];
+        // Keep links working for papers that were visible under a legacy course selection.
+        const previouslyFeatured = "legacyCourseKeys" in oldPapers
+          ? getIndexFeaturedPaperIds(oldPapers, listIndexPastExamGroups(await getHomepagePastExamCatalog(tx)))
+          : oldPapers.paperIds;
+        await tx.examPaper.updateMany({
+          where: {
+            id: { in: [...new Set([...previouslyFeatured, ...paperIds])] },
+            paperType: "real_exam", isCrossRegionCopy: false, publicDetailPublished: false
+          },
+          data: { publicDetailPublished: true }
+        });
+      }
       const previousSlots = imageSlots(section, previous);
       const slots = new Set(imageSlots(section, next));
       const knownSlots = new Set([
@@ -225,6 +240,7 @@ export async function saveIndexHomepageSection(form: FormData) {
   revalidatePath("/index");
   revalidatePath("/homepage");
   if (section === "header") revalidatePath("/policies", "layout");
+  if (section === "papers") revalidatePath("/sitemap.xml");
   revalidatePath("/sxjvbcontrol/settings");
   redirect(`${path}&notice=index-settings-saved`);
 }

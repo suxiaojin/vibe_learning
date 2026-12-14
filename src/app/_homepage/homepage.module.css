@@ -142,11 +142,15 @@
 .paperGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .paperGrid .paperColumnTitle { margin-bottom: 10px; color: var(--muted); font-size: 14px; font-weight: 750; }
 .paperRows { display: grid; gap: 10px; }
-.paperRow { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 62px; border: 1px solid var(--edge); border-radius: 11px; background: #fff; padding: 9px 14px; text-align: left; box-shadow: 0 2px 6px #102a240b; }
-.paperRow:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.paperRow:disabled { cursor: wait; }
+.paperRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 62px; border: 1px solid var(--edge); border-radius: 11px; background: #fff; padding: 9px 14px; box-shadow: 0 2px 6px #102a240b; }
+.paperLink { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; border-radius: 8px; }
+.paperLink:hover .paperTitle { text-decoration: underline; text-underline-offset: 3px; }
+.paperLink:focus-visible, .paperPractice:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.paperPractice { min-height: 36px; border: 1px solid var(--edge); border-radius: 8px; padding: 4px 10px; color: var(--accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.paperPractice:hover:not(:disabled) { background: #edf5f0; }
+.paperPractice:disabled { cursor: wait; opacity: .65; }
 .paperIcon { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 8px; background: #eaf5ee; color: var(--accent); }
-.paperTitle { font-size: 15px; font-weight: 680; overflow-wrap: anywhere; }
+.paperTitle { flex: 1 1 110px; min-width: 0; font-size: 15px; font-weight: 680; overflow-wrap: anywhere; }
 .paperRow time { border-radius: 999px; background: #edf5f0; padding: 3px 9px; color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .paperEmpty { display: flex; min-height: 92px; align-items: center; justify-content: center; gap: 9px; border: 1px dashed #c9dbd2; border-radius: 11px; background: #ffffff70; padding: 10px 14px; color: var(--muted); font-size: 14px; }
 .paperEmpty svg { color: var(--accent); }
@@ -319,6 +323,9 @@
   .courseArt span { width: 54px; height: 54px; border-radius: 14px; }
   .courseArt img { width: 36px; height: 36px; }
   .policyList { grid-template-columns: minmax(0, 1fr); }
+  .paperGrid { grid-template-columns: minmax(0, 1fr); }
+  .paperFilters { flex-wrap: wrap; justify-content: flex-start; }
+  .paperFilter { min-width: 0; flex: 1 1 110px; }
   .practiceActions { gap: 4px; padding-top: 14px; }
   .footerMain { grid-template-columns: 1fr; gap: 14px; padding-block: 18px; }
   .footerContacts { justify-content: center; }

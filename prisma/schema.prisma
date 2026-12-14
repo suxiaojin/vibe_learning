@@ -980,6 +980,7 @@ model ExamPaper {
   questionTypeConfig Json?
   questionBankStructure String @default("general_v1")
   visibleInPastPractice Boolean             @default(false)
+  publicDetailPublished Boolean            @default(false)
   diamondPrice       Int                    @default(0)
   copiedFromRegionId String?
   copiedFromRegionName String?
@@ -1008,6 +1009,8 @@ model ExamPaperQuestion {
   sortOrder  Int       @default(0)
   score      Float?
   reviewMarked Boolean @default(false)
+  publicPreviewQuestionUpdatedAt DateTime?
+  publicPreviewAnalysis Boolean @default(false)
   paper      ExamPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
   question   Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now())
