@@ -328,16 +328,17 @@ export default async function QuestionBanksPage({
   );
   const aiReferenceKnowledgeTreesByRegion = Object.fromEntries(aiReferenceKnowledgeTreeEntries);
 
-  const paperWhere = {
+  const ownerPapersWhere = {
     ownerType: selectedOwner.type,
-    isCrossRegionCopy: otherBanks,
     regionId: { in: matchingRegions.map((region) => region.id) },
     ...(selectedOwner.type === "public_subject" ? { publicSubjectId: selectedOwner.id } : { majorId: selectedOwner.id })
   };
+  const copiedPaperWhere = { ...ownerPapersWhere, copiedFromRegionId: { not: null } };
+  const paperWhere = otherBanks ? copiedPaperWhere : { ...ownerPapersWhere, copiedFromRegionId: null };
   const totalPapers = await prisma.examPaper.count({ where: paperWhere });
   const otherBankCount = otherBanks
     ? totalPapers
-    : await prisma.examPaper.count({ where: { ...paperWhere, isCrossRegionCopy: true } });
+    : await prisma.examPaper.count({ where: copiedPaperWhere });
   const totalPages = Math.max(1, Math.ceil(totalPapers / pageSize));
   const requestedPage = Math.max(1, Number(params?.page || 1) || 1);
   const currentPage = Math.min(requestedPage, totalPages);
@@ -350,7 +351,7 @@ export default async function QuestionBanksPage({
           select: { questions: true, purchases: true }
         }
       },
-      orderBy: [{ year: "desc" }, { updatedAt: "desc" }],
+      orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
       skip: (currentPage - 1) * pageSize,
       take: pageSize
     }),
@@ -363,7 +364,7 @@ export default async function QuestionBanksPage({
           select: { questions: true }
         }
       },
-      orderBy: [{ year: "desc" }, { updatedAt: "desc" }]
+      orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }]
     })
   ]);
   const pageNumbers = visiblePages(totalPages, currentPage);
@@ -439,7 +440,7 @@ export default async function QuestionBanksPage({
               <div className="mb-5 flex items-start gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950" role="status">
                 <CheckCircle2 aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-600" size={18} />
                 <div>
-                  <p className="font-bold">题库已复制到 {copiedPaper?.region.name || selectedProvince + selectedExamType}，新旧题库可以独立修改。</p>
+                  <p className="font-bold">题库已复制到 {copiedPaper?.region.name || selectedProvince + selectedExamType} 的「其它题库」，新旧题库可以独立修改。</p>
                   <p className="mt-0.5 text-emerald-800">
                     已匹配 {copiedMappedCount} 项知识点关联
                     {copiedUnmappedCount ? `，${copiedUnmappedCount} 项无法匹配并已标记为未归类` : "，没有未匹配关联"}。
@@ -535,7 +536,7 @@ export default async function QuestionBanksPage({
                   {papers.length === 0 ? (
                     <tr>
                       <td className="h-64 border-b border-[#e5e7eb] text-center text-sm text-slate-500" colSpan={columnCount}>
-                        {otherBanks ? "当前专业或公共课暂无从其他区域复制的题库。" : "当前专业还没有题库。"}
+                        {otherBanks ? "当前专业或公共课暂无复制的题库。" : "当前专业还没有题库。"}
                       </td>
                     </tr>
                   ) : papers.map((paper, index) => {
@@ -603,12 +604,10 @@ export default async function QuestionBanksPage({
                               paperTitle={paper.title}
                               paperDiamondPrice={paper.diamondPrice}
                               questionCount={paper._count.questions}
+                              sourceRegionId={paper.regionId}
                               sourceRegionName={paper.region.name}
                               sourceStatus={paper.status}
-                              targetRegions={copyTargetRegions.map((region) => ({
-                                ...region,
-                                owners: region.owners.filter((owner) => region.id !== paper.regionId || owner.type !== selectedOwner.type || owner.id !== selectedOwner.id)
-                              })).filter((region) => region.owners.length > 0)}
+                              targetRegions={copyTargetRegions}
                             />
                             <form action={toggleQuestionBankPaperStatus}>
                               {ownerInputs(selectedOwner)}

@@ -23,7 +23,7 @@ import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
 import { henanMathPastExamHref, isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
-import { buildQuestionBankKnowledgeCopyMapping } from "@/lib/question-bank-copy";
+import { buildQuestionBankKnowledgeCopyMapping, preserveQuestionBankKnowledgeLinks } from "@/lib/question-bank-copy";
 import type { QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { deleteAiStudyObject } from "@/lib/ai-study-storage";
 import { getBeijingDate } from "@/lib/rewards";
@@ -1955,10 +1955,6 @@ async function getQuestionBankCopyPlan(
   if (!targetRegionId || !targetOwnerId || (targetOwnerType !== "major" && targetOwnerType !== "public_subject")) {
     throw new QuestionBankCopyError("请选择目标区域和专业或公共课。");
   }
-  if (targetRegionId === sourcePaper.regionId && targetOwnerType === ownerType && targetOwnerId === ownerId) {
-    throw new QuestionBankCopyError("请选择与来源不同的目标区域或专业、公共课。");
-  }
-
   await assertQuestionBankOwnerRegion(targetOwnerType, targetOwnerId, targetRegionId);
   const targetRegion = await prisma.region.findUnique({
     where: { id: targetRegionId },
@@ -1968,19 +1964,20 @@ async function getQuestionBankCopyPlan(
     throw new QuestionBankCopyError("目标区域不存在或已被删除。");
   }
 
+  const questionRefs = sourcePaper.questions.map(({ question }) => ({
+    knowledgePointId: question.knowledgePointId,
+    syllabusItemId: question.syllabusItemId,
+    knowledgeTagSyllabusItemIds: question.knowledgeTags.map((tag) => tag.syllabusItemId)
+  }));
+  if (targetRegionId === sourcePaper.regionId && targetOwnerType === ownerType && targetOwnerId === ownerId) {
+    return { sourcePaper, targetRegion, knowledgeMapping: preserveQuestionBankKnowledgeLinks(questionRefs) };
+  }
+
   const [sourceCourses, targetCourses] = await Promise.all([
     getQuestionBankCopyCatalog(ownerType, ownerId, sourcePaper.regionId),
     getQuestionBankCopyCatalog(targetOwnerType, targetOwnerId, targetRegionId)
   ]);
-  const knowledgeMapping = buildQuestionBankKnowledgeCopyMapping(
-    sourceCourses,
-    targetCourses,
-    sourcePaper.questions.map(({ question }) => ({
-      knowledgePointId: question.knowledgePointId,
-      syllabusItemId: question.syllabusItemId,
-      knowledgeTagSyllabusItemIds: question.knowledgeTags.map((tag) => tag.syllabusItemId)
-    }))
-  );
+  const knowledgeMapping = buildQuestionBankKnowledgeCopyMapping(sourceCourses, targetCourses, questionRefs);
 
   return { sourcePaper, targetRegion, knowledgeMapping };
 }
@@ -2291,10 +2288,10 @@ export async function copyQuestionBankPaper(
     where: {
       ...ownerPaperWhere(targetOwnerType, targetOwnerId),
       region: { province: plan.targetRegion.province, studySystem: plan.targetRegion.studySystem },
-      isCrossRegionCopy: plan.sourcePaper.regionId !== targetRegionId
+      copiedFromRegionId: { not: null }
     },
     select: { id: true },
-    orderBy: [{ year: "desc" }, { updatedAt: "desc" }]
+    orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }]
   });
   const copiedPaperIndex = Math.max(0, orderedPapers.findIndex((paper) => paper.id === copiedPaperId));
   const query = new URLSearchParams({
@@ -2302,7 +2299,7 @@ export async function copyQuestionBankPaper(
     id: targetOwnerId,
     province: plan.targetRegion.province,
     examType: plan.targetRegion.studySystem,
-    ...(plan.sourcePaper.regionId !== targetRegionId ? { view: "other" } : {}),
+    view: "other",
     page: String(Math.floor(copiedPaperIndex / 10) + 1),
     copiedPaperId,
     copyNotice: "paper-copied",
@@ -2470,13 +2467,15 @@ export async function updateQuestionBankPaper(formData: FormData) {
 
   revalidatePath("/sxjvbcontrol/question-banks");
   revalidatePath("/mock-tests/special");
-  const otherView = paper.copiedFromRegionId != null && paper.copiedFromRegionId !== regionId ? "&view=other" : "";
   if (localExamHref) {
     revalidatePath(localExamHref);
-    const scope = new URLSearchParams({ province: region.province, examType: region.studySystem });
-    redirect(questionBankPath(ownerType, ownerId) + "&" + scope.toString() + otherView);
   }
-  redirect(questionBankPath(ownerType, ownerId) + otherView);
+  if (localExamHref || paper.copiedFromRegionId !== null) {
+    const scope = new URLSearchParams({ province: region.province, examType: region.studySystem });
+    if (paper.copiedFromRegionId !== null) scope.set("view", "other");
+    redirect(questionBankPath(ownerType, ownerId) + "&" + scope.toString());
+  }
+  redirect(questionBankPath(ownerType, ownerId));
 }
 
 export async function deleteQuestionBankPaper(formData: FormData) {

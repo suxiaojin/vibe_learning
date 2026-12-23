@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { buildQuestionBankKnowledgeCopyMapping, type QuestionBankCopyCourse } from "../src/lib/question-bank-copy";
+import {
+  buildQuestionBankKnowledgeCopyMapping,
+  preserveQuestionBankKnowledgeLinks,
+  type QuestionBankCopyCourse
+} from "../src/lib/question-bank-copy";
 
 function course(prefix: string, courseName = "计算机应用基础"): QuestionBankCopyCourse {
   return {
@@ -57,5 +61,27 @@ const ambiguousTarget = buildQuestionBankKnowledgeCopyMapping(
 );
 assert.equal(ambiguousTarget.syllabusItemIds.size, 0);
 assert.equal(ambiguousTarget.summary.unmappedAssociationCount, 1);
+
+const sameDestination = preserveQuestionBankKnowledgeLinks([
+  {
+    knowledgePointId: "legacy-knowledge",
+    syllabusItemId: "source-point",
+    knowledgeTagSyllabusItemIds: ["source-point", "source-chapter"]
+  },
+  { knowledgePointId: null, syllabusItemId: null, knowledgeTagSyllabusItemIds: [] }
+]);
+assert.deepEqual(sameDestination.knowledgePointIds, new Map([["legacy-knowledge", "legacy-knowledge"]]));
+assert.deepEqual(sameDestination.syllabusItemIds, new Map([
+  ["source-point", "source-point"],
+  ["source-chapter", "source-chapter"]
+]));
+assert.deepEqual(sameDestination.summary, {
+  questionCount: 2,
+  associationCount: 4,
+  mappedAssociationCount: 4,
+  unmappedAssociationCount: 0,
+  unclassifiedQuestionCount: 1,
+  questionsWithUnmappedAssociations: 0
+});
 
 console.log("question bank knowledge copy mapping tests passed");

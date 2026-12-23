@@ -159,7 +159,29 @@ export function buildQuestionBankKnowledgeCopyMapping(
   const targetKnowledgePointKeys = buildKnowledgePointKeys(targetCourses, targetSyllabusKeys);
   const syllabusItemIds = matchUniqueIds(sourceSyllabusKeys, targetSyllabusKeys);
   const knowledgePointIds = matchUniqueIds(sourceKnowledgePointKeys, targetKnowledgePointKeys);
+  return summarizeKnowledgeCopyMapping(questions, syllabusItemIds, knowledgePointIds);
+}
 
+export function preserveQuestionBankKnowledgeLinks(questions: QuestionBankCopyQuestionRefs[]): QuestionBankKnowledgeCopyMapping {
+  const syllabusItemIds = new Map<string, string>();
+  const knowledgePointIds = new Map<string, string>();
+
+  for (const { knowledgePointId, syllabusItemId, knowledgeTagSyllabusItemIds } of questions) {
+    if (knowledgePointId) knowledgePointIds.set(knowledgePointId, knowledgePointId);
+    if (syllabusItemId) syllabusItemIds.set(syllabusItemId, syllabusItemId);
+    for (const id of knowledgeTagSyllabusItemIds) {
+      syllabusItemIds.set(id, id);
+    }
+  }
+
+  return summarizeKnowledgeCopyMapping(questions, syllabusItemIds, knowledgePointIds);
+}
+
+function summarizeKnowledgeCopyMapping(
+  questions: QuestionBankCopyQuestionRefs[],
+  syllabusItemIds: Map<string, string>,
+  knowledgePointIds: Map<string, string>
+): QuestionBankKnowledgeCopyMapping {
   let associationCount = 0;
   let mappedAssociationCount = 0;
   let unclassifiedQuestionCount = 0;

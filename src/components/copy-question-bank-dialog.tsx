@@ -22,6 +22,7 @@ type CopyQuestionBankDialogProps = {
   paperTitle: string;
   paperDiamondPrice: number;
   questionCount: number;
+  sourceRegionId: string;
   sourceRegionName: string;
   sourceStatus: ContentStatus;
   targetRegions: TargetRegionOption[];
@@ -49,6 +50,7 @@ export function CopyQuestionBankDialog({
   paperTitle,
   paperDiamondPrice,
   questionCount,
+  sourceRegionId,
   sourceRegionName,
   sourceStatus,
   targetRegions
@@ -65,12 +67,15 @@ export function CopyQuestionBankDialog({
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTargetRegionId, setSelectedTargetRegionId] = useState("");
   const [selectedTargetOwnerKey, setSelectedTargetOwnerKey] = useState("");
-  const [copyTitle, setCopyTitle] = useState(paperTitle);
+  const [customCopyTitle, setCustomCopyTitle] = useState<string | null>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewQuestionBankCopy>> | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [allowUnmapped, setAllowUnmapped] = useState(false);
   const selectedTargetRegion = targetRegions.find((region) => region.id === selectedTargetRegionId);
   const selectedTargetOwner = selectedTargetRegion?.owners.find((owner) => `${owner.type}:${owner.id}` === selectedTargetOwnerKey);
+  const isSameDestination = selectedTargetRegionId === sourceRegionId &&
+    selectedTargetOwner?.type === ownerType && selectedTargetOwner.id === ownerId;
+  const copyTitle = customCopyTitle ?? (isSameDestination ? `${paperTitle}（副本）` : paperTitle);
   const courseManagementHref = selectedTargetOwner?.type === "major"
     ? `/sxjvbcontrol/majors/${selectedTargetOwner.id}/courses`
     : `/sxjvbcontrol/public-subjects/${selectedTargetOwner?.id || ""}/courses`;
@@ -100,7 +105,7 @@ export function CopyQuestionBankDialog({
     if (!targetRegions.length) return;
     setSelectedTargetRegionId("");
     setSelectedTargetOwnerKey("");
-    setCopyTitle(paperTitle);
+    setCustomCopyTitle(null);
     setPreview(null);
     setAllowUnmapped(false);
     setIsOpen(true);
@@ -216,7 +221,7 @@ export function CopyQuestionBankDialog({
                 className="input rounded-none"
                 id={paperTitleId}
                 name="title"
-                onChange={(event) => setCopyTitle(event.target.value)}
+                onChange={(event) => setCustomCopyTitle(event.target.value)}
                 required
                 value={copyTitle}
               />
