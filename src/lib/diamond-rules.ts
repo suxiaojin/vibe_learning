@@ -127,6 +127,16 @@ export const diamondRuleDefinitions = [
     sortOrder: 160
   },
   {
+    key: "past_exam_ai_doubt",
+    direction: "consume",
+    label: "历年真题 - AI答疑",
+    description: "学生首次查看某道历年真题的 AI 答疑时扣减钻石。",
+    triggerTiming: "首次答疑请求通过校验并创建 AI 对话记录时",
+    defaultAmount: 5,
+    defaultEnabled: true,
+    sortOrder: 165
+  },
+  {
     key: "past_exam_ai_follow_up",
     direction: "consume",
     label: "历年真题 - 提问",

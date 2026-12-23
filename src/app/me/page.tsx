@@ -96,6 +96,10 @@ const diamondRuleTransactionPresentation: Record<string, { typeLabel: string; de
     typeLabel: "模型调用",
     description: "专项练习：提问"
   },
+  past_exam_ai_doubt: {
+    typeLabel: "模型调用",
+    description: "历年真题：AI答疑"
+  },
   past_exam_ai_follow_up: {
     typeLabel: "模型调用",
     description: "历年真题：提问"

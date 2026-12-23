@@ -2421,7 +2421,7 @@ export async function updateQuestionBankPaper(formData: FormData) {
       ...ownerPaperWhere(ownerType, ownerId)
     },
     select: {
-      regionId: true, updatedAt: true, copiedFromRegionId: true, isCrossRegionCopy: true, year: true,
+      regionId: true, updatedAt: true, copiedFromRegionId: true, year: true,
       region: { select: { province: true, studySystem: true } },
       publicSubject: { select: { name: true } },
       major: { select: { name: true } }
@@ -2439,9 +2439,10 @@ export async function updateQuestionBankPaper(formData: FormData) {
     isHenanThreeYearMath(paper.region, paper.major?.name) &&
     isHenanThreeYearMath(region, paper.major?.name);
   const localExamHref = englishExam ? "/course-center/english-past-exams" : mathExam ? henanMathPastExamHref : null;
+  const isCopiedPaper = paper.copiedFromRegionId !== null;
   let diamondPrice: number | undefined;
   if (formData.has("diamondPrice")) {
-    if (!paper.isCrossRegionCopy && !localExamHref) {
+    if (!isCopiedPaper && !localExamHref) {
       throw new Error("当前题库不支持设置钻石数。");
     }
     const rawDiamondPrice = String(formData.get("diamondPrice") ?? "").trim();
@@ -2457,7 +2458,7 @@ export async function updateQuestionBankPaper(formData: FormData) {
     where: { id },
     data: {
       regionId,
-      isCrossRegionCopy: paper.copiedFromRegionId != null && paper.copiedFromRegionId !== regionId,
+      isCrossRegionCopy: isCopiedPaper && paper.copiedFromRegionId !== regionId,
       title: String(formData.get("title") || "").trim(),
       year: formData.has("year") ? getPaperYear(formData) : paper.year,
       ...(diamondPrice === undefined ? {} : { diamondPrice }),
@@ -2470,9 +2471,9 @@ export async function updateQuestionBankPaper(formData: FormData) {
   if (localExamHref) {
     revalidatePath(localExamHref);
   }
-  if (localExamHref || paper.copiedFromRegionId !== null) {
+  if (localExamHref || isCopiedPaper) {
     const scope = new URLSearchParams({ province: region.province, examType: region.studySystem });
-    if (paper.copiedFromRegionId !== null) scope.set("view", "other");
+    if (isCopiedPaper) scope.set("view", "other");
     redirect(questionBankPath(ownerType, ownerId) + "&" + scope.toString());
   }
   redirect(questionBankPath(ownerType, ownerId));

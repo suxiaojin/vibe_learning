@@ -6,7 +6,7 @@ import { getPastExams } from "@/lib/past-exams";
 import { prisma } from "@/lib/prisma";
 import { InsufficientDiamondBalanceError } from "@/lib/rewards";
 import { diamondInsufficientMessage } from "@/lib/diamond-insufficient";
-import { reservePastExamAiConversation } from "@/lib/past-exam-ai-reservation";
+import { reservePastExamAiConversation, type PastExamAiReservation } from "@/lib/past-exam-ai-reservation";
 import { type ChatMessage, streamQwen } from "@/lib/qwen";
 import { liveAiFormulaInstruction } from "@/lib/ai-formula-format";
 import { hasMeaningfulRichText, richTextToAiText, richTextValueToAiText } from "@/lib/rich-text-plain";
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     const reservationError = await reserveAiConversationOrError({
       answer: "",
       answerSource: "pending",
-      chargeFollowUp: true,
+      charge: "follow_up",
       conversationId,
       purpose: FOLLOW_UP_PENDING_PURPOSE,
       questionId: question.id,
@@ -170,39 +170,24 @@ export async function POST(request: Request) {
     });
   }
 
-  if (cachedAnswer) {
-    const conversationId = priorExplanation
-      ? randomUUID()
-      : createInitialDoubtConversationId(user.id, question.id);
-    const reservationError = await reserveAiConversationOrError({
-      answer: cachedAnswer,
-      answerSource: "question_cache",
-      conversationId,
-      purpose: DEFAULT_PURPOSE,
-      questionId: question.id,
-      userId: user.id,
-      userPrompt: defaultDoubtPrompt()
-    });
-    if (reservationError) {
-      return reservationError;
-    }
-    return streamCachedAnswer({ answer: cachedAnswer, source: "question_cache" });
-  }
-
   const conversationId = priorExplanation
     ? randomUUID()
     : createInitialDoubtConversationId(user.id, question.id);
   const reservationError = await reserveAiConversationOrError({
-    answer: "",
-    answerSource: "pending",
+    answer: cachedAnswer,
+    answerSource: cachedAnswer ? "question_cache" : "pending",
+    charge: priorExplanation ? undefined : "initial",
     conversationId,
-    purpose: DEFAULT_PENDING_PURPOSE,
+    purpose: cachedAnswer ? DEFAULT_PURPOSE : DEFAULT_PENDING_PURPOSE,
     questionId: question.id,
     userId: user.id,
     userPrompt: defaultDoubtPrompt()
   });
   if (reservationError) {
     return reservationError;
+  }
+  if (cachedAnswer) {
+    return streamCachedAnswer({ answer: cachedAnswer, source: "question_cache" });
   }
 
   return streamGeneratedDefaultAnswer(question, conversationId, request.signal);
@@ -367,28 +352,10 @@ function createInitialDoubtConversationId(userId: string, questionId: string) {
   return `past-ai-doubt-${digest}`;
 }
 
-async function reserveAiConversationOrError({
-  answer,
-  answerSource,
-  chargeFollowUp = false,
-  conversationId,
-  purpose,
-  questionId,
-  userId,
-  userPrompt
-}: {
-  answer: string;
-  answerSource: string;
-  chargeFollowUp?: boolean;
-  conversationId: string;
-  purpose: string;
-  questionId: string;
-  userId: string;
-  userPrompt: string;
-}): Promise<Response | null> {
+async function reserveAiConversationOrError(input: PastExamAiReservation): Promise<Response | null> {
   try {
     await prisma.$transaction(async (tx) => {
-      await reservePastExamAiConversation(tx, { answer, answerSource, chargeFollowUp, conversationId, purpose, questionId, userId, userPrompt });
+      await reservePastExamAiConversation(tx, input);
     });
     return null;
   } catch (error) {
@@ -396,6 +363,7 @@ async function reserveAiConversationOrError({
       return NextResponse.json({ error: diamondInsufficientMessage, code: "AI_QUESTION_DOUBT_INSUFFICIENT_DIAMONDS" }, { status: 402 });
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const { conversationId, purpose, questionId, userId } = input;
       const followUpRequest = purpose === FOLLOW_UP_PENDING_PURPOSE;
       const replay = await getAiConversationReplayResponse({
         conversationId,

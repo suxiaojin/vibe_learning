@@ -1,14 +1,23 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { resetStudentPassword, toggleStudentAccountStatus } from "@/app/sxjvbcontrol/actions";
 import { StudentPlanEditor } from "@/components/student-plan-editor";
 import { AdminDeleteStudentButton } from "@/components/admin-delete-student-button";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatSeconds } from "@/lib/utils";
+import { cn, formatSeconds } from "@/lib/utils";
 
 const studentStatuses = ["active", "disabled"] as const;
 type StudentStatus = (typeof studentStatuses)[number];
+
+const studentSortColumns = [
+  { key: "createdAt", label: "注册时间" },
+  { key: "lastLoginAt", label: "最后登录" },
+  { key: "attempts", label: "答题数" },
+  { key: "studySeconds", label: "累计学习" }
+] as const;
+type StudentSortKey = (typeof studentSortColumns)[number]["key"];
 
 type SearchParams = {
   keyword?: string;
@@ -16,6 +25,8 @@ type SearchParams = {
   province?: string;
   studySystem?: string;
   majorId?: string;
+  sort?: string;
+  direction?: string;
   notice?: string;
   error?: string;
 };
@@ -39,6 +50,8 @@ export default async function StudentsPage({
   const selectedStatus = studentStatuses.includes((params?.status || "") as StudentStatus)
     ? (params?.status as StudentStatus)
     : "";
+  const sort = studentSortColumns.find(({ key }) => key === params?.sort)?.key || "createdAt";
+  const direction: Prisma.SortOrder = params?.direction === "asc" ? "asc" : "desc";
 
   const regionWhere: Prisma.RegionWhereInput = {
     ...(selectedProvince ? { province: selectedProvince } : {}),
@@ -57,18 +70,25 @@ export default async function StudentsPage({
       ? { studentProfile: { is: profileWhere } }
       : {})
   };
-  const currentPath = buildStudentsPath({
+  const filters = {
     keyword,
     status: selectedStatus,
     province: selectedProvince,
     studySystem: selectedStudySystem,
     majorId: selectedMajorId
-  });
+  };
+  const currentPath = buildStudentsPath(filters, sort, direction);
+  const orderBy: Prisma.UserOrderByWithRelationInput[] = [
+    { createdAt: sort === "createdAt" ? direction : "desc" },
+    { id: "asc" }
+  ];
+  if (sort === "lastLoginAt") orderBy.unshift({ lastLoginAt: { sort: direction, nulls: "last" } });
+  if (sort === "attempts") orderBy.unshift({ attempts: { _count: direction } });
 
   const [students, totalCount, activeCount, disabledCount, regions, majors, planRegions] = await Promise.all([
     prisma.user.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy,
       select: {
         id: true,
         username: true,
@@ -126,8 +146,13 @@ export default async function StudentsPage({
       })
     : [];
   const studySecondsByUserId = new Map(
-    studyStats.map((item) => [item.userId, item._sum.studySeconds || 0])
+    studyStats.map((item) => [item.userId, item._sum.studySeconds ?? 0])
   );
+  const getStudySeconds = (studentId: string) => studySecondsByUserId.get(studentId) ?? 0;
+  if (sort === "studySeconds") {
+    const multiplier = direction === "asc" ? 1 : -1;
+    students.sort((left, right) => multiplier * (getStudySeconds(left.id) - getStudySeconds(right.id)));
+  }
   const provinces = Array.from(new Set(regions.map((region) => region.province)));
   const studySystems = Array.from(new Set(regions.map((region) => region.studySystem)));
 
@@ -149,6 +174,8 @@ export default async function StudentsPage({
       {params?.error ? <div className="mt-4 rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{params.error}</div> : null}
 
       <form className="mt-5 grid gap-3 rounded-2xl bg-slate-50 p-4 md:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_140px_140px_190px_160px_auto]" action="/sxjvbcontrol/students">
+        <input type="hidden" name="sort" value={sort} />
+        <input type="hidden" name="direction" value={direction} />
         <div>
           <label className="label">搜索学生</label>
           <input className="input" name="keyword" defaultValue={keyword} placeholder="输入用户名" />
@@ -190,7 +217,7 @@ export default async function StudentsPage({
         </div>
         <div className="flex items-end gap-2">
           <button className="primary-button" type="submit">筛选</button>
-          <Link className="secondary-button" href="/sxjvbcontrol/students">清空</Link>
+          <Link className="secondary-button" href={buildStudentsPath({}, sort, direction)}>清空</Link>
         </div>
       </form>
 
@@ -200,10 +227,28 @@ export default async function StudentsPage({
             <tr className="text-slate-500">
               <th className="border-b border-slate-200 py-3 pr-4 font-semibold">学生</th>
               <th className="border-b border-slate-200 py-3 pr-4 font-semibold">状态</th>
-              <th className="border-b border-slate-200 py-3 pr-4 font-semibold">注册时间</th>
-              <th className="border-b border-slate-200 py-3 pr-4 font-semibold">最后登录</th>
-              <th className="border-b border-slate-200 py-3 pr-4 font-semibold">答题数</th>
-              <th className="border-b border-slate-200 py-3 pr-4 font-semibold">累计学习</th>
+              {studentSortColumns.map(({ key, label }) => {
+                const isSorted = key === sort;
+                const nextDirection = isSorted && direction === "desc" ? "asc" : "desc";
+                const SortIcon = isSorted ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+                return (
+                  <th
+                    aria-sort={isSorted ? (direction === "asc" ? "ascending" : "descending") : undefined}
+                    className="border-b border-slate-200 py-3 pr-4 font-semibold"
+                    key={key}
+                    scope="col"
+                  >
+                    <Link
+                      aria-label={`${label}，点击${nextDirection === "asc" ? "升序" : "降序"}排列`}
+                      className={cn("inline-flex min-h-6 items-center gap-1 whitespace-nowrap hover:text-teal", isSorted && "text-teal")}
+                      href={buildStudentsPath(filters, key, nextDirection)}
+                    >
+                      {label}
+                      <SortIcon aria-hidden="true" size={14} />
+                    </Link>
+                  </th>
+                );
+              })}
               <th className="border-b border-slate-200 py-3 pr-4 font-semibold">专业</th>
               <th className="border-b border-slate-200 py-3 font-semibold">操作</th>
             </tr>
@@ -214,7 +259,7 @@ export default async function StudentsPage({
                 <td className="py-8 text-center text-slate-500" colSpan={8}>没有找到符合条件的学生。</td>
               </tr>
             ) : students.map((student) => {
-              const totalSeconds = studySecondsByUserId.get(student.id) || 0;
+              const totalSeconds = getStudySeconds(student.id);
               const regionId = student.studentProfile?.regionId;
               const currentMajorId = student.studentProfile?.majorId;
               const currentMajor = majors.find((major) => major.id === currentMajorId);
@@ -297,19 +342,17 @@ export default async function StudentsPage({
   );
 }
 
-function buildStudentsPath({
-  keyword,
-  status,
-  province,
-  studySystem,
-  majorId
-}: {
-  keyword: string;
-  status: string;
-  province: string;
-  studySystem: string;
-  majorId: string;
-}) {
+function buildStudentsPath(
+  { keyword, status, province, studySystem, majorId }: {
+    keyword?: string;
+    status?: string;
+    province?: string;
+    studySystem?: string;
+    majorId?: string;
+  },
+  sort: StudentSortKey,
+  direction: Prisma.SortOrder
+) {
   const params = new URLSearchParams();
   if (keyword) {
     params.set("keyword", keyword);
@@ -325,6 +368,10 @@ function buildStudentsPath({
   }
   if (majorId) {
     params.set("majorId", majorId);
+  }
+  if (sort !== "createdAt" || direction !== "desc") {
+    params.set("sort", sort);
+    params.set("direction", direction);
   }
   const query = params.toString();
   return query ? `/sxjvbcontrol/students?${query}` : "/sxjvbcontrol/students";
