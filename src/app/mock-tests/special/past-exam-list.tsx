@@ -1,27 +1,47 @@
 "use client";
 
 import { Gem, Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ProjectPurchaseFeedback } from "@/components/ai-study/project-purchase-feedback";
 import { usePastExamPurchase } from "./use-past-exam-purchase";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
+import { QuestionBankNewBadge } from "@/components/question-bank-new-badge";
 import type { PastExamEntry } from "@/lib/past-exam-purchase";
 
-export type PastExamSummary = { id: string; title: string; diamondPrice: number; purchased: boolean; questionIds: string[] };
-type GuestPastExamSummary = Pick<PastExamSummary, "id" | "title" | "diamondPrice"> & { questionCount: number };
+export type PastExamSummary = { id: string; title: string; diamondPrice: number; purchased: boolean; questionIds: string[]; showNew: boolean };
+type GuestPastExamSummary = Pick<PastExamSummary, "id" | "title" | "diamondPrice" | "showNew"> & { questionCount: number };
 const actionClass = "inline-flex min-h-11 items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25 disabled:opacity-60";
-const titleClass = "min-w-0 truncate pr-4 text-left font-semibold text-ink hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25";
+const titleClass = "min-w-0 pr-4 text-left font-semibold text-ink hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/25";
 const unavailableAction = <span className="text-sm text-slate-500">暂无试题</span>;
 const columns = "grid grid-cols-[minmax(300px,1fr)_150px_260px_124px] items-center px-5";
+const pageSize = 6;
+const pageLinkClass = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-600 transition hover:border-teal/40 hover:text-teal";
+const disabledPageClass = "rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-slate-300";
+
+function PastExamTitle({ paper }: { paper: { title: string; showNew: boolean } }) {
+  return <span className="flex min-w-0 items-center"><span className="min-w-0 truncate">{paper.title}</span>{paper.showNew && <QuestionBankNewBadge />}</span>;
+}
+
+function useRefreshPastExamList() {
+  const router = useRouter();
+  useEffect(() => {
+    function refresh() { if (document.visibilityState === "visible") router.refresh(); }
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [router]);
+}
 
 export function GuestPastExamList({ papers }: { papers: GuestPastExamSummary[] }) {
+  useRefreshPastExamList();
   return <PastExamTable empty={!papers.length}>
     {papers.map((paper, index) => <PastExamRowFrame
       action={paper.questionCount ? <GuestLoginButton className={actionClass} message="登录后可开始答题">开始答题</GuestLoginButton> : unavailableAction}
       index={index} key={paper.id}
       price={<><Gem aria-hidden="true" className="text-sky-500" size={16} />{paper.diamondPrice}</>}
       questionCount={paper.questionCount}
-      title={paper.questionCount ? <GuestLoginButton className={`${titleClass} w-full`} message="登录后可开始答题" wide>{paper.title}</GuestLoginButton> : <span className="truncate pr-4 font-semibold text-ink">{paper.title}</span>}
+      title={paper.questionCount ? <GuestLoginButton className={`${titleClass} w-full`} message="登录后可开始答题" wide><PastExamTitle paper={paper} /></GuestLoginButton> : <span className="min-w-0 pr-4 font-semibold text-ink"><PastExamTitle paper={paper} /></span>}
     />)}
   </PastExamTable>;
 }
@@ -36,6 +56,7 @@ const tones = [
 ];
 
 export function PastExamList({ courseKey, papers, userId, entry }: { courseKey: string; papers: PastExamSummary[]; userId: string; entry?: PastExamEntry }) {
+  useRefreshPastExamList();
   const henanEnglish = entry === "henan_english";
   const [progress, setProgress] = useState<Record<string, { count: number; submitted: boolean }>>({});
   useEffect(() => {
@@ -74,21 +95,47 @@ function PastExamRow({ paper, courseKey, index, progress, entry }: { paper: Past
       ) : unavailableAction}
       index={index} count={hasQuestions ? progress?.count || 0 : undefined} questionCount={paper.questionIds.length}
       price={purchase.offer.purchased ? <span className="text-teal">已购买</span> : <><Gem aria-hidden="true" className="text-sky-500" size={16} />{purchase.offer.diamondPrice}</>}
-      title={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}>{paper.title}</button> : <span className="truncate pr-4 font-semibold text-ink">{paper.title}</span>}
+      title={hasQuestions ? <button type="button" disabled={purchase.pending} onClick={purchase.open} className={titleClass}><PastExamTitle paper={paper} /></button> : <span className="min-w-0 pr-4 font-semibold text-ink"><PastExamTitle paper={paper} /></span>}
     />
     <ProjectPurchaseFeedback {...purchase.dialogProps} />
   </>;
 }
 
-function PastExamTable({ children, empty }: { children: ReactNode; empty: boolean }) {
+function PastExamTable({ children, empty }: { children: ReactNode[]; empty: boolean }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const totalPages = Math.max(1, Math.ceil(children.length / pageSize));
+  const requestedPage = Number(searchParams.get("page") || 1);
+  const currentPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, totalPages) : 1;
+  const offset = (currentPage - 1) * pageSize;
+
+  function pageHref(page: number) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (page > 1) params.set("page", String(page));
+    else params.delete("page");
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  }
+
   if (empty) return <div className="rounded-2xl bg-white p-10 text-center text-slate-500">当前课程暂无已发布的历年真题。</div>;
-  return <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-    <div className="min-w-[875px]">
-      <div className={`${columns} min-h-16 bg-slate-50/90 text-sm font-semibold text-slate-500`}>
-        <div>题库名称</div><div className="text-center">钻石数</div><div className="text-center">进度</div><div className="text-right">操作</div>
+  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div className="overflow-x-auto">
+      <div className="min-w-[875px]">
+        <div className={`${columns} min-h-16 bg-slate-50/90 text-sm font-semibold text-slate-500`}>
+          <div>题库名称</div><div className="text-center">钻石数</div><div className="text-center">进度</div><div className="text-right">操作</div>
+        </div>
+        {children.slice(offset, offset + pageSize)}
       </div>
-      {children}
     </div>
+    {children.length >= pageSize && (
+      <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 px-5 py-4 text-sm font-medium text-slate-500">
+        <nav className="flex items-center gap-2" aria-label="历年真题分页">
+          {currentPage > 1 ? <Link className={pageLinkClass} href={pageHref(currentPage - 1)}>上一页</Link> : <span aria-disabled="true" className={disabledPageClass}>上一页</span>}
+          <span className="px-2 font-semibold text-slate-700">{currentPage} / {totalPages}</span>
+          {currentPage < totalPages ? <Link className={pageLinkClass} href={pageHref(currentPage + 1)}>下一页</Link> : <span aria-disabled="true" className={disabledPageClass}>下一页</span>}
+        </nav>
+      </footer>
+    )}
   </section>;
 }
 

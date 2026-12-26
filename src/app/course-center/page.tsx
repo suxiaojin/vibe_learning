@@ -7,6 +7,7 @@ import { tryClaimGuestLearning } from "@/lib/guest-learning-claim";
 import { getGuestLearningPath, getGuestPlanSelection } from "@/lib/guest-learning";
 import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
 import { henanMathPastExamScope, isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
+import { pastExamNewBadgeSelect, unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { prisma } from "@/lib/prisma";
 import { readStudentReturnTo, readTrialSelection } from "@/lib/trial-course-selection";
@@ -68,7 +69,7 @@ export default async function CourseCenterPage({ searchParams }: {
     },
     orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
     take: 3,
-    select: { id: true, title: true }
+    select: { id: true, title: true, ...pastExamNewBadgeSelect(user?.id) }
   }) : null;
 
   const isHenanMath = profile?.region && profile.regionId && profile.majorId &&
@@ -77,7 +78,7 @@ export default async function CourseCenterPage({ searchParams }: {
     where: henanMathPastExamScope({ regionId: profile.regionId!, majorId: profile.majorId! }),
     orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     take: 3,
-    select: { id: true, title: true }
+    select: { id: true, title: true, ...pastExamNewBadgeSelect(user?.id) }
   }) : null;
 
   if (isHenanEnglish && !overview.courses.some((course) => course.key === "public_subject")) {
@@ -103,8 +104,8 @@ export default async function CourseCenterPage({ searchParams }: {
         initialTrialSubjectId={trialMajorId && options.publicSubjects.some(({ id }) => id === trial?.publicSubjectId) ? trial?.publicSubjectId || undefined : undefined}
         currentProfile={currentProfile}
         overview={overview}
-        englishPapers={englishPapers}
-        mathPapers={mathPapers}
+        englishPapers={englishPapers?.map((paper) => ({ id: paper.id, title: paper.title, showNew: unreadPastExamBadgeVersion(paper) !== undefined })) ?? null}
+        mathPapers={mathPapers?.map((paper) => ({ id: paper.id, title: paper.title, showNew: unreadPastExamBadgeVersion(paper) !== undefined })) ?? null}
         majorIconUrl={majorIconUrl}
         planConfirmed={Boolean(planState?.foundationPlanConfirmedAt || (guestPlan?.regionId && guestPlan.majorId && guestPlan.publicSubjectId))}
         initialDrawerOpen={params?.setup === "1" || (user ? !learningPath?.completed && !planState?.foundationPlanConfirmedAt : !guestPlan?.publicSubjectId)}

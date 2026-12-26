@@ -18,6 +18,7 @@ import {
   X
 } from "lucide-react";
 import { EmptyState, PageHeader, ProgressBar, SurfaceCard } from "@/components/student-ui";
+import { QuestionBankNewBadge } from "@/components/question-bank-new-badge";
 import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
 import { cn } from "@/lib/utils";
 
@@ -118,8 +119,8 @@ export function CourseCenterForm({
   initialTrialSubjectId?: string;
   currentProfile: CurrentProfile;
   overview: CourseCenterOverview;
-  englishPapers: Array<{ id: string; title: string }> | null;
-  mathPapers: Array<{ id: string; title: string }> | null;
+  englishPapers: Array<{ id: string; title: string; showNew: boolean }> | null;
+  mathPapers: Array<{ id: string; title: string; showNew: boolean }> | null;
   majorIconUrl: string | null;
   planConfirmed: boolean;
   initialDrawerOpen: boolean;
@@ -468,7 +469,7 @@ export function CourseCenterForm({
 }
 
 function CoursePastExamCard({ title, badge, href, papers }: {
-  title: string; badge: string; href: string; papers: Array<{ id: string; title: string }>;
+  title: string; badge: string; href: string; papers: Array<{ id: string; title: string; showNew: boolean }>;
 }) {
   return (
     <SurfaceCard as="article" className="flex flex-col border-info/15 p-6">
@@ -482,7 +483,7 @@ function CoursePastExamCard({ title, badge, href, papers }: {
       <div className="mt-6 overflow-hidden rounded-2xl border border-info/10">
         {papers.length ? <ul className="divide-y divide-slate-100 bg-white px-5">
           {papers.map((paper) => (
-            <li key={paper.id} className="break-words py-4 text-base font-semibold text-ink">{paper.title}</li>
+            <li key={paper.id} className="break-words py-4 text-base font-semibold text-ink">{paper.title}{paper.showNew && <QuestionBankNewBadge />}</li>
           ))}
         </ul> : <p className="bg-white px-5 py-8 text-sm text-slate-400">暂无已发布的历年真题</p>}
       </div>

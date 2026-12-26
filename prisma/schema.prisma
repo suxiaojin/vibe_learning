@@ -469,6 +469,7 @@ model User {
   aiStudyChatMessages                AiStudyChatMessage[]
   officialStudyMaterialsCreated      OfficialStudyMaterial[]         @relation("OfficialStudyMaterialCreator")
   officialStudyMaterialReadProgresses OfficialStudyMaterialReadProgress[]
+  examPaperNewBadgeReads             ExamPaperNewBadgeRead[]
 
   @@index([role, status, createdAt])
   @@index([role, status, lastActiveAt])
@@ -985,6 +986,8 @@ model ExamPaper {
   copiedFromRegionId String?
   copiedFromRegionName String?
   isCrossRegionCopy  Boolean               @default(false)
+  isNew              Boolean               @default(false)
+  newBadgeVersion    Int                   @default(0)
   status             ContentStatus         @default(draft)
   sortOrder          Int                   @default(0)
   region             Region                @relation(fields: [regionId], references: [id], onDelete: Cascade)
@@ -992,6 +995,7 @@ model ExamPaper {
   major              Major?                @relation(fields: [majorId], references: [id], onDelete: Cascade)
   questions          ExamPaperQuestion[]
   purchases          PastExamPurchase[]
+  newBadgeReads      ExamPaperNewBadgeRead[]
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
 
@@ -1000,6 +1004,18 @@ model ExamPaper {
   @@index([majorId])
   @@index([year, paperType])
   @@map("exam_papers")
+}
+
+model ExamPaperNewBadgeRead {
+  paperId String
+  userId  String
+  version Int
+  paper   ExamPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([paperId, userId, version])
+  @@index([userId])
+  @@map("exam_paper_new_badge_reads")
 }
 
 model ExamPaperQuestion {

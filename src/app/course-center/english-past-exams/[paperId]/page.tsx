@@ -4,6 +4,7 @@ import { PastExamRunner } from "@/app/mock-tests/special/past/[paperId]/past-exa
 import { requireUser } from "@/lib/auth";
 import { EnglishPaperError, readEnglishPaper } from "@/lib/english-v1-paper";
 import { getHenanEnglishPastExam } from "@/lib/henan-english-past-exams";
+import { unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { englishImportSections } from "@/lib/question-bank-types";
 
 const backHref = "/course-center/english-past-exams";
@@ -59,6 +60,7 @@ export default async function EnglishPastExamAnswerPage({ params }: { params: Pr
       courseKey="public_subject"
       paperId={paper.id}
       title={paper.title}
+      newBadgeVersion={unreadPastExamBadgeVersion(paper)}
       questions={questions}
       questionTypes={[]}
       englishExam={{ backHref, sections }}

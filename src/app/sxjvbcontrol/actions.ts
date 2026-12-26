@@ -24,6 +24,7 @@ import { henanMathPastExamHref, isHenanThreeYearMath } from "@/lib/henan-math-pa
 import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
 import { buildQuestionBankKnowledgeCopyMapping, preserveQuestionBankKnowledgeLinks } from "@/lib/question-bank-copy";
+import { revalidatePastExamLists } from "@/lib/past-exam-new-badge";
 import type { QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { deleteAiStudyObject } from "@/lib/ai-study-storage";
 import { getBeijingDate } from "@/lib/rewards";
@@ -2516,6 +2517,37 @@ export async function toggleQuestionBankPaperStatus(formData: FormData) {
   });
 
   revalidatePath("/sxjvbcontrol/question-banks");
+}
+
+export async function setQuestionBankPaperNewFlag(formData: FormData) {
+  await requireAdmin();
+  const { ownerType, ownerId } = getQuestionBankOwner(formData);
+  const id = String(formData.get("id") || "");
+  const isNew = formData.get("isNew");
+  if (isNew !== "true" && isNew !== "false") {
+    throw new Error("新题库标记无效。");
+  }
+
+  const where = { id, ...ownerPaperWhere(ownerType, ownerId), copiedFromRegionId: { not: null } };
+  const marked = isNew === "true";
+  const paper = await prisma.examPaper.findFirstOrThrow({ where, select: { isNew: true, updatedAt: true } });
+  if (paper.isNew !== marked) {
+    const changed = await prisma.examPaper.updateMany({
+      where: { ...where, isNew: !marked, updatedAt: paper.updatedAt },
+      data: {
+        isNew: marked,
+        ...(marked ? { newBadgeVersion: { increment: 1 } } : {}),
+        updatedAt: paper.updatedAt
+      }
+    });
+    if (!changed.count) {
+      const current = await prisma.examPaper.findFirstOrThrow({ where, select: { isNew: true } });
+      if (current.isNew !== marked) throw new Error("题库已更新，请刷新后重试。");
+    }
+  }
+
+  revalidatePath("/sxjvbcontrol/question-banks");
+  revalidatePastExamLists();
 }
 
 export async function createSyllabusItem(formData: FormData) {

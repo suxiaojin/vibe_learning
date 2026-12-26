@@ -141,7 +141,7 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
       username: true,
       status: true,
       createdAt: true,
-      lastLoginAt: true,
+      lastActiveAt: true,
       phoneNumber: true,
       email: true,
       adminRemark: true,
@@ -350,7 +350,7 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
             <DetailRow label="地区" value={profile?.region?.province || profile?.region?.name || "未选择"} />
             <DetailRow label="学制" value={profile?.region?.studySystem || "未选择"} />
             <DetailRow label="注册日期" value={formatDateTime(student.createdAt)} />
-            <DetailRow label="最后登录日期" value={student.lastLoginAt ? formatDateTime(student.lastLoginAt) : "暂无"} />
+            <DetailRow label="最后活跃时间" value={student.lastActiveAt ? formatDateTime(student.lastActiveAt) : "暂无"} />
             <PasswordRow studentId={student.id} returnTo={`/sxjvbcontrol/students/${student.id}?tab=basic`} />
             <PasswordChangeLogRow logs={passwordChangeLogs} />
           </div>

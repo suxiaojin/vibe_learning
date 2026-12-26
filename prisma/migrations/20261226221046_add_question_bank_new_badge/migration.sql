@@ -1,0 +1,1 @@
+ALTER TABLE "exam_papers" ADD COLUMN "isNew" BOOLEAN NOT NULL DEFAULT false;

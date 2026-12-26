@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getGuestFoundationProfile } from "@/lib/guest-learning";
 import { henanMathPastExamScope, henanMathQuestionOrder } from "@/lib/henan-math-past-exams";
 import { listPastExamSummaries } from "@/lib/past-exams";
+import { pastExamNewBadgeSelect, unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { prisma } from "@/lib/prisma";
 
 export default async function MathPastExamsPage() {
@@ -17,6 +18,7 @@ export default async function MathPastExamsPage() {
       id: true,
       title: true,
       diamondPrice: true,
+      ...pastExamNewBadgeSelect(user.id),
       purchases: { where: { userId: user.id }, select: { id: true }, take: 1 },
       questions: {
         where: { question: { status: "published" } },
@@ -47,6 +49,7 @@ export default async function MathPastExamsPage() {
               title: paper.title,
               diamondPrice: paper.diamondPrice,
               purchased: paper.purchases.length > 0,
+              showNew: unreadPastExamBadgeVersion(paper) !== undefined,
               questionIds: paper.questions.map(({ questionId }) => questionId)
             }))}
           />

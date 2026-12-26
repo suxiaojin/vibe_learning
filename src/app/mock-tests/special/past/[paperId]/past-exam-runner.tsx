@@ -8,6 +8,7 @@ import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
 import { PastExamTypeNavigation } from "@/components/past-exam-type-navigation";
 import { RichTextContent } from "@/components/rich-text-content";
 import { pastExamStorageKey } from "@/app/mock-tests/special/past-exam-list";
+import { markPastExamNewBadgeRead } from "@/app/mock-tests/special/past-exam-new-badge-actions";
 import { getPastExamQuestionGroups } from "@/lib/past-exam-question-groups";
 import type { QuestionBankQuestionTypeConfig } from "@/lib/question-bank-types";
 
@@ -37,7 +38,7 @@ function newRunId() {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, englishExam, henanMath = false, guestMode = false }: { userId: string; courseKey: string; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> }; henanMath?: boolean; guestMode?: boolean }) {
+export function PastExamRunner({ userId, courseKey, paperId, title, questions, questionTypes, newBadgeVersion, englishExam, henanMath = false, guestMode = false }: { userId: string; courseKey: "major" | "public_subject"; paperId: string; title: string; questions: Question[]; questionTypes: QuestionBankQuestionTypeConfig[]; newBadgeVersion?: number; englishExam?: { backHref: string; sections: Array<{ key: string; label: string }> }; henanMath?: boolean; guestMode?: boolean }) {
   const key = pastExamStorageKey(userId, paperId, Boolean(englishExam));
   const signature = useMemo(() => questions.map((q) => q.id).join("|"), [questions]);
   const [answers, setAnswers] = useState<Answers>({});
@@ -58,6 +59,13 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
   const count = questions.filter((q) => (answers[q.id] || []).some((v) => v.trim())).length;
   const submitted = Object.keys(results).length > 0;
   const showResult = submitted && !answerView;
+  const pastExamEntry = englishExam ? "henan_english" : henanMath ? "henan_math" : undefined;
+  useEffect(() => {
+    if (guestMode || !userId || newBadgeVersion === undefined) return;
+    markPastExamNewBadgeRead(paperId, newBadgeVersion, courseKey, pastExamEntry).catch((error) => {
+      console.error("Failed to record past exam badge read", error);
+    });
+  }, [guestMode, userId, paperId, newBadgeVersion, courseKey, pastExamEntry]);
   useEffect(() => {
     const syncView = () => setAnswerView(new URLSearchParams(window.location.search).get("view") === "answer");
     syncView();

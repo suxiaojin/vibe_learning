@@ -13,11 +13,12 @@ type StudentStatus = (typeof studentStatuses)[number];
 
 const studentSortColumns = [
   { key: "createdAt", label: "注册时间" },
-  { key: "lastLoginAt", label: "最后登录" },
+  { key: "lastActiveAt", label: "最后活跃时间" },
   { key: "attempts", label: "答题数" },
   { key: "studySeconds", label: "累计学习" }
 ] as const;
 type StudentSortKey = (typeof studentSortColumns)[number]["key"];
+const defaultStudentSort: StudentSortKey = "lastActiveAt";
 
 type SearchParams = {
   keyword?: string;
@@ -50,7 +51,7 @@ export default async function StudentsPage({
   const selectedStatus = studentStatuses.includes((params?.status || "") as StudentStatus)
     ? (params?.status as StudentStatus)
     : "";
-  const sort = studentSortColumns.find(({ key }) => key === params?.sort)?.key || "createdAt";
+  const sort = studentSortColumns.find(({ key }) => key === params?.sort)?.key || defaultStudentSort;
   const direction: Prisma.SortOrder = params?.direction === "asc" ? "asc" : "desc";
 
   const regionWhere: Prisma.RegionWhereInput = {
@@ -82,7 +83,7 @@ export default async function StudentsPage({
     { createdAt: sort === "createdAt" ? direction : "desc" },
     { id: "asc" }
   ];
-  if (sort === "lastLoginAt") orderBy.unshift({ lastLoginAt: { sort: direction, nulls: "last" } });
+  if (sort === "lastActiveAt") orderBy.unshift({ lastActiveAt: { sort: direction, nulls: "last" } });
   if (sort === "attempts") orderBy.unshift({ attempts: { _count: direction } });
 
   const [students, totalCount, activeCount, disabledCount, regions, majors, planRegions] = await Promise.all([
@@ -94,7 +95,7 @@ export default async function StudentsPage({
         username: true,
         status: true,
         createdAt: true,
-        lastLoginAt: true,
+        lastActiveAt: true,
         _count: {
           select: {
             attempts: true
@@ -286,7 +287,7 @@ export default async function StudentsPage({
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">{formatDate(student.createdAt)}</td>
                   <td className="border-b border-slate-100 py-4 pr-4">
-                    {student.lastLoginAt ? formatDate(student.lastLoginAt) : "暂无"}
+                    {student.lastActiveAt ? formatDate(student.lastActiveAt) : "暂无"}
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">{student._count.attempts}</td>
                   <td className="border-b border-slate-100 py-4 pr-4">{formatSeconds(totalSeconds)}</td>
@@ -369,7 +370,7 @@ function buildStudentsPath(
   if (majorId) {
     params.set("majorId", majorId);
   }
-  if (sort !== "createdAt" || direction !== "desc") {
+  if (sort !== defaultStudentSort || direction !== "desc") {
     params.set("sort", sort);
     params.set("direction", direction);
   }

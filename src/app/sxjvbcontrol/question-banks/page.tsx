@@ -12,13 +12,14 @@ import {
   Search,
   Trash2
 } from "lucide-react";
-import { createQuestionBankPaper, deleteQuestionBankPaper, toggleQuestionBankPaperStatus, updateQuestionBankPaper } from "@/app/sxjvbcontrol/actions";
+import { createQuestionBankPaper, deleteQuestionBankPaper, setQuestionBankPaperNewFlag, toggleQuestionBankPaperStatus, updateQuestionBankPaper } from "@/app/sxjvbcontrol/actions";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { CopyQuestionBankDialog } from "@/components/copy-question-bank-dialog";
 import { QuestionBankAiGenerationDialog } from "@/components/question-bank-ai-generation-dialog";
 import { QuestionBankImportDialog } from "@/components/question-bank-import-dialog";
 import { QuestionBankFilterForm } from "@/components/question-bank-filter-form";
 import { QuestionBankSidebar } from "@/components/question-bank-sidebar";
+import { QuestionBankNewBadge } from "@/components/question-bank-new-badge";
 import { requireAdmin } from "@/lib/auth";
 import { ensureDefaultQuestionBankCatalog, type QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { buildAiReferenceKnowledgeTree } from "@/lib/question-bank-ai-reference";
@@ -554,6 +555,7 @@ export default async function QuestionBanksPage({
                           <Link className="text-[#071b38] hover:text-[#006aff] hover:underline" href={paperHref(paper.id, selectedProvince, selectedExamType)}>
                             {paper.title}
                           </Link>
+                          {otherBanks && paper.isNew && <QuestionBankNewBadge />}
                         </td>
                         {otherBanks && <td className="px-3 text-[#071b38]">{paper.copiedFromRegionName || "-"}</td>}
                         <td className="px-3 text-[#071b38]">{paper._count.questions}</td>
@@ -566,37 +568,49 @@ export default async function QuestionBanksPage({
                         <td className="px-3 text-[#071b38]">{formatDate(paper.updatedAt)}</td>
                         <td className="px-3">
                           <div className="flex items-center justify-end gap-4">
-                            <details className="relative">
-                              <summary className="cursor-pointer list-none text-[#006aff] hover:underline [&::-webkit-details-marker]:hidden">修改</summary>
-                              <form action={updateQuestionBankPaper} className="absolute right-0 z-50 mt-3 grid max-h-[430px] w-[430px] gap-3 overflow-auto border border-[#cdd4df] bg-white p-4 text-left shadow-xl">
-                                {ownerInputs(selectedOwner)}
-                                <input type="hidden" name="id" value={paper.id} />
-                                <input type="hidden" name="view" value={otherBanks ? "other" : ""} />
-                                <div>
-                                  <label className="label">题库名称</label>
-                                  <input className="input rounded-none" name="title" defaultValue={paper.title} required />
-                                </div>
-                                <div className={cn("grid gap-3", showLocalPricing ? "grid-cols-[minmax(0,1fr)_85px_110px]" : "grid-cols-[minmax(0,1fr)_110px]")}>
+                            <div className="grid shrink-0 justify-items-start gap-1 whitespace-nowrap">
+                              <details className="relative">
+                                <summary className="cursor-pointer list-none text-[#006aff] hover:underline [&::-webkit-details-marker]:hidden">修改</summary>
+                                <form action={updateQuestionBankPaper} className="absolute right-0 z-50 mt-3 grid max-h-[430px] w-[430px] gap-3 overflow-auto border border-[#cdd4df] bg-white p-4 text-left shadow-xl">
+                                  {ownerInputs(selectedOwner)}
+                                  <input type="hidden" name="id" value={paper.id} />
+                                  <input type="hidden" name="view" value={otherBanks ? "other" : ""} />
                                   <div>
-                                    <label className="label">区域信息</label>
-                                    <select className="input rounded-none" name="regionId" defaultValue={paper.regionId} required>
-                                      {regionOptions.map((region) => (
-                                        <option key={region.id} value={region.id}>{region.name}</option>
-                                      ))}
-                                    </select>
+                                    <label className="label">题库名称</label>
+                                    <input className="input rounded-none" name="title" defaultValue={paper.title} required />
                                   </div>
-                                  {!otherBanks && <label>
-                                    <span className="label">年份</span>
-                                    <input className="input rounded-none" name="year" type="number" min="2000" max="2100" defaultValue={paper.year || ""} />
-                                  </label>}
-                                  {showPricing && <label>
-                                    <span className="label">钻石数</span>
-                                    <input className="input rounded-none" name="diamondPrice" type="number" min="0" max={maxProjectDiamondPrice} step="1" defaultValue={paper.diamondPrice} required />
-                                  </label>}
-                                </div>
-                                <button className="primary-button rounded-none" type="submit">保存修改</button>
-                              </form>
-                            </details>
+                                  <div className={cn("grid gap-3", showLocalPricing ? "grid-cols-[minmax(0,1fr)_85px_110px]" : "grid-cols-[minmax(0,1fr)_110px]")}>
+                                    <div>
+                                      <label className="label">区域信息</label>
+                                      <select className="input rounded-none" name="regionId" defaultValue={paper.regionId} required>
+                                        {regionOptions.map((region) => (
+                                          <option key={region.id} value={region.id}>{region.name}</option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    {!otherBanks && <label>
+                                      <span className="label">年份</span>
+                                      <input className="input rounded-none" name="year" type="number" min="2000" max="2100" defaultValue={paper.year || ""} />
+                                    </label>}
+                                    {showPricing && <label>
+                                      <span className="label">钻石数</span>
+                                      <input className="input rounded-none" name="diamondPrice" type="number" min="0" max={maxProjectDiamondPrice} step="1" defaultValue={paper.diamondPrice} required />
+                                    </label>}
+                                  </div>
+                                  <button className="primary-button rounded-none" type="submit">保存修改</button>
+                                </form>
+                              </details>
+                              {otherBanks && (
+                                <form action={setQuestionBankPaperNewFlag}>
+                                  {ownerInputs(selectedOwner)}
+                                  <input type="hidden" name="id" value={paper.id} />
+                                  <input type="hidden" name="isNew" value={paper.isNew ? "false" : "true"} />
+                                  <button className="text-xs text-[#64748b] hover:text-[#006aff] hover:underline" type="submit">
+                                    {paper.isNew ? "取消标记" : "设为新"}
+                                  </button>
+                                </form>
+                              )}
+                            </div>
                             <CopyQuestionBankDialog
                               ownerId={selectedOwner.id}
                               ownerType={selectedOwner.type}

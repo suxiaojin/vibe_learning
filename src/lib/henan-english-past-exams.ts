@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { pastExamNewBadgeReads } from "@/lib/past-exam-new-badge";
 import { prisma } from "@/lib/prisma";
 
 const henanEnglishRegion = { province: "河南" };
@@ -29,6 +30,7 @@ export function getHenanEnglishPastExam(userId: string, paperId: string) {
       OR: [{ diamondPrice: 0 }, { purchases: { some: { userId } } }]
     },
     include: {
+      newBadgeReads: pastExamNewBadgeReads(userId),
       questions: {
         where: { question: { status: "published" } },
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],

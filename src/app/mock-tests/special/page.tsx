@@ -5,6 +5,7 @@ import { EmptyMockTestState, MockTestPageFrame } from "@/app/mock-tests/mock-tes
 import { SpecialPracticeProgress } from "@/app/mock-tests/special/special-practice-progress";
 import { GuestPastExamList, PastExamList } from "@/app/mock-tests/special/past-exam-list";
 import { getPastExams, listPastExamSummaries } from "@/lib/past-exams";
+import { unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { publishedPastExamScope } from "@/lib/past-exam-purchase";
 import { ChallengeDifficultyStars } from "@/components/challenge-difficulty-stars";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
@@ -57,7 +58,7 @@ export default async function SpecialPracticePage({
       </nav>
       {isPast ? (
         user && pastExams?.ownerName
-          ? <PastExamList courseKey={courseKey} userId={user.id} papers={pastExams.papers.map((paper) => ({ id: paper.id, title: paper.title, diamondPrice: paper.diamondPrice, purchased: paper.purchases.length > 0, questionIds: paper.questions.map((item) => item.question.id) }))} />
+          ? <PastExamList courseKey={courseKey} userId={user.id} papers={pastExams.papers.map((paper) => ({ id: paper.id, title: paper.title, diamondPrice: paper.diamondPrice, purchased: paper.purchases.length > 0, showNew: unreadPastExamBadgeVersion(paper) !== undefined, questionIds: paper.questions.map((item) => item.question.id) }))} />
           : guestPastExams ? <GuestPastExamList papers={guestPastExams} />
           : <EmptyMockTestState title="还没有可用课程" description="请先回到课程中心保存公共课和专业课。" />
       ) : !(context?.group || guestPractice?.group) ? (
