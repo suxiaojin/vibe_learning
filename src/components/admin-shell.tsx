@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import {
   Bell,
   BookOpenCheck,
+  CalendarDays,
   Database,
   GraduationCap,
   LayoutDashboard,
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 const iconMap = {
   bell: Bell,
   book: BookOpenCheck,
+  calendar: CalendarDays,
   database: Database,
   dashboard: LayoutDashboard,
   graduation: GraduationCap,
@@ -76,7 +78,7 @@ export function AdminShell({ children, modules }: { children: React.ReactNode; m
           </Link>
         </div>
 
-        <nav className="flex-1 px-3" aria-label="后台管理导航">
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3" aria-label="后台管理导航">
           {modules.map((item) => {
             const Icon = iconMap[item.icon as keyof typeof iconMap] || Settings;
             const active = item.key === "dashboard" ? pathname === item.href : pathname.startsWith(item.href);

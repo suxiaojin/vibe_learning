@@ -188,6 +188,7 @@ enum BuddyPostType {
 }
 
 enum BuddyPostShareType {
+  weekly_report_card
   question_card
   quiz_result_card
   active_learning_card
@@ -434,6 +435,8 @@ model User {
   wrongQuestions                     WrongQuestion[]
   aiConversations                    AiConversation[]
   studyStats                         StudyStat[]
+  studyActivityDays                  StudyActivityDay[]
+  weeklyReports                      WeeklyReport[]
   syllabusProgress                   UserSyllabusProgress[]
   diamondAccount                     DiamondAccount?
   diamondTransactions                DiamondTransaction[]
@@ -1068,6 +1071,8 @@ model QuestionAttempt {
   createdAt     DateTime                     @default(now())
 
   @@index([userId, questionId])
+  @@index([userId, createdAt])
+  @@index([createdAt, userId])
   @@index([userId, gradingStatus, isCorrect])
   @@index([sessionId, questionId])
   @@index([sessionId, gradingStatus, isCorrect])
@@ -1298,6 +1303,52 @@ model AiConversation {
   @@index([courseId])
   @@index([aiPromptVersionId])
   @@map("ai_conversations")
+}
+
+model StudyActivityDay {
+  userId        String
+  date          DateTime @db.Date
+  activeSeconds Int      @default(0)
+  lastPingAt    DateTime
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, date])
+  @@map("study_activity_days")
+}
+
+model WeeklyReportIssue {
+  id          String         @id @default(cuid())
+  weekStart   DateTime       @unique @db.Date
+  publishedAt DateTime?
+  config      Json
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  reports     WeeklyReport[]
+
+  @@map("weekly_report_issues")
+}
+
+model WeeklyReport {
+  id        String            @id @default(cuid())
+  issueId   String
+  userId    String
+  data      Json
+  createdAt DateTime          @default(now())
+  issue     WeeklyReportIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, userId])
+  @@index([userId, createdAt])
+  @@map("weekly_reports")
+}
+
+model WeeklyReportMedia {
+  id          String   @id
+  contentType String
+  body        Bytes
+  createdAt   DateTime @default(now())
+
+  @@map("weekly_report_media")
 }
 
 model StudyStat {

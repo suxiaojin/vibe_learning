@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpToLine, BookOpenCheck, ChevronDown, ChevronLeft, ChevronUp } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { PastExamQuestionActions } from "./past-exam-question-actions";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { henanMathPastExamHref } from "@/lib/henan-math-past-exams";
 import { PastExamTypeNavigation } from "@/components/past-exam-type-navigation";
 import { RichTextContent } from "@/components/rich-text-content";
@@ -183,6 +184,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
     } finally { setSubmitting(false); }
   }
   return <main className="min-h-screen bg-slate-100 px-6 py-6 text-ink">
+    {!guestMode && questions.length > 0 && <StudyActivityTracker userId={userId} />}
     <div className="mx-auto max-w-[1440px]">
       <header className="rounded-2xl bg-white px-8 pt-6">
         <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={guestMode ? "/index#past-papers" : englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>

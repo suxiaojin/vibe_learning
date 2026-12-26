@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { OfficialStudyMaterialViewer } from "@/components/ai-study/official-study-material-viewer";
 import { StudentSidebar } from "@/components/student-sidebar";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { getCurrentUser } from "@/lib/auth";
 import { getPublicStudyEntry } from "@/lib/public-study-entry";
 import { ProjectPurchasePage } from "@/components/ai-study/project-purchase-page";
@@ -32,6 +33,7 @@ export default async function OfficialStudyMaterialPage({
     const material = await getPublicOfficialStudyMaterial(materialId, user?.id);
     return (
       <main className="min-h-dvh bg-[#f8fafc] text-[#111827] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+        {user && <StudyActivityTracker userId={user.id} />}
         <StudentSidebar active="study-buddy" />
         <section className="min-w-0 px-5 pb-12 pt-8 lg:px-10">
           <OfficialStudyMaterialViewer

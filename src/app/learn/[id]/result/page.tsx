@@ -12,6 +12,7 @@ import { StudentPageShell } from "@/components/student-page-shell";
 import { WrongQuestionAi } from "@/components/wrong-question-ai";
 import type { BuddyShareCard } from "@/lib/buddy-share-cards";
 import { getCurrentUser } from "@/lib/auth";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestAttempts, getGuestLearningPath } from "@/lib/guest-learning";
 import { publicQuestionHtml } from "@/lib/guest-question-html";
@@ -435,6 +436,7 @@ export default async function QuizResultPage({
   });
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-5xl">
+      {user && <StudyActivityTracker userId={user.id} />}
       <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
       <section className={cn("overflow-hidden rounded-panel border bg-surface shadow-card", passed ? "border-success/50" : "border-coral/50")}>
         <div className={passed ? "bg-success p-6 text-white" : "bg-coral p-6 text-white"}>

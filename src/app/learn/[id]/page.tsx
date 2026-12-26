@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { QuizRunner } from "@/components/quiz-runner";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { requireUser } from "@/lib/auth";
 import { summarizeChallengeScore } from "@/lib/challenge-score";
 import { getLearningPathThemeStyle } from "@/lib/learning-path-theme";
@@ -156,6 +157,7 @@ export default async function SectionQuizPage({
 
   return (
     <main className="h-dvh overflow-hidden bg-white" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+      <StudyActivityTracker userId={user.id} />
       <QuizRunner
         initialCorrectCount={initialCorrectCount}
         initialIndex={initialIndex}

@@ -112,11 +112,15 @@ async function getUserFromSession(cookieName: string) {
   }
 }
 
-export const getCurrentUser = cache(async () => {
+// Session checks for read-only pages and heartbeats must not trigger daily rewards.
+export const getStudentSession = cache(async () => {
   const user = await getUserFromSession(studentCookieName);
-  if (!user || user.role !== "student") {
-    return null;
-  }
+  return user?.role === "student" ? user : null;
+});
+
+export const getCurrentUser = cache(async () => {
+  const user = await getStudentSession();
+  if (!user) return null;
 
   try {
     await recordUserActivity(user);

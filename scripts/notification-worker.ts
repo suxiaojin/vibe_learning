@@ -1,12 +1,24 @@
 import { runNotificationWorkerCycle } from "../src/lib/notification-dispatch";
 import { prisma } from "../src/lib/prisma";
+import { generateWeeklyBatch } from "../src/lib/weekly-reports";
 
 const pollIntervalMs = Number(process.env.NOTIFICATION_WORKER_INTERVAL_MS || 5000);
 let stopping = false;
+let nextWeeklyCheck = 0;
+let weeklyJob: Promise<void> | null = null;
 
 async function main() {
   console.log(`Notification worker started. Poll interval: ${pollIntervalMs}ms`);
   while (!stopping) {
+    if (!weeklyJob && Date.now() >= nextWeeklyCheck) {
+      weeklyJob = generateWeeklyBatch()
+        .then(count => { nextWeeklyCheck = Date.now() + (count === 20 ? 5_000 : 60_000); })
+        .catch(() => {
+          nextWeeklyCheck = Date.now() + 60_000;
+          console.error("Weekly report generation failed, will retry");
+        })
+        .finally(() => { weeklyJob = null; });
+    }
     try {
       const result = await runNotificationWorkerCycle();
       if (result.events > 0 || result.jobs > 0 || result.buddyRequests > 0) {
@@ -28,6 +40,7 @@ async function shutdown(signal: string) {
     return;
   }
   stopping = true;
+  await weeklyJob;
   console.log(`Notification worker received ${signal}, shutting down.`);
   await prisma.$disconnect();
 }

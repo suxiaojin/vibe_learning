@@ -1,6 +1,7 @@
 import { sanitizeNotificationHtml } from "@/lib/notifications";
+import { readWeeklyShareCard, type WeeklyShareCard } from "@/lib/weekly-share";
 
-export type BuddyShareType = "question_card" | "quiz_result_card" | "active_learning_card" | "ai_study_qa_card";
+export type BuddyShareType = BuddyShareCard["type"];
 
 export type BuddyQuestionShareCard = {
   type: "question_card";
@@ -55,7 +56,7 @@ export type BuddyAiStudyQaShareCard = {
   nodeTitle?: string;
 };
 
-export type BuddyShareCard = BuddyQuestionShareCard | BuddyQuizResultShareCard | BuddyActiveLearningShareCard | BuddyAiStudyQaShareCard;
+export type BuddyShareCard = BuddyQuestionShareCard | BuddyQuizResultShareCard | BuddyActiveLearningShareCard | BuddyAiStudyQaShareCard | WeeklyShareCard;
 
 const maxTextLength = 140;
 const maxWeeks = 40;
@@ -65,6 +66,8 @@ export function normalizeBuddyShareInput(input: unknown): BuddyShareCard | null 
   if (!isRecord(input)) {
     return null;
   }
+
+  if (input.type === "weekly_report_card") return readWeeklyShareCard(input);
 
   if (input.type === "question_card") {
     const title = cleanQuestionTitle(input.title);

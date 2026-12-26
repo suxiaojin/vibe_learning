@@ -293,13 +293,18 @@ export default async function MePage({
               rechargeQrCodeUrl={systemSettings?.diamondRechargeQrCodeUrl || ""}
             />
           ),
-          homepage: homeProfile ? (
-            <MyHomePagePanel
-              posts={homePosts.items}
-              profile={homeProfile}
-              profileStatus={query?.profile}
-            />
-          ) : null
+          homepage: (
+            <div className="space-y-5">
+              <Link href="/weekly-reports" className="relative isolate flex min-h-28 items-center justify-between gap-3 overflow-hidden rounded-2xl bg-sky-800 px-6 py-5 text-white sm:px-8">
+                <img src="/weekly/morning.webp" alt="" className="absolute inset-0 -z-20 size-full object-cover object-[72%_45%]" />
+                <span className="absolute inset-0 -z-10 bg-gradient-to-r from-sky-950/70 via-sky-900/30 to-slate-900/10" />
+                <span><span className="block text-xl font-bold tracking-wide">我的学习周报</span>
+                  <span className="mt-1 block text-sm">每周一，回看七天的学习足迹</span></span>
+                <span className="flex items-center gap-1 rounded-full bg-white px-3 py-2 text-sm font-semibold text-sky-900">翻开周记<ChevronRight size={16}/></span>
+              </Link>
+              {homeProfile && <MyHomePagePanel posts={homePosts.items} profile={homeProfile} profileStatus={query?.profile} />}
+            </div>
+          )
         }}
       />
     </StudentPageShell>

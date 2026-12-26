@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { SpecialPracticeRunner } from "@/app/mock-tests/special/[sectionId]/special-practice-runner";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { getMockTestContext, normalizeMockTestCourseKey } from "@/lib/mock-tests";
 import { requireUser } from "@/lib/auth";
 
@@ -39,7 +40,8 @@ export default async function SpecialPracticeQuestionPage({
     );
   }
 
-  return (
+  return <>
+    <StudyActivityTracker userId={user.id} />
     <SpecialPracticeRunner
       courseKey={courseKey}
       initialIndex={initialIndex}
@@ -48,7 +50,7 @@ export default async function SpecialPracticeQuestionPage({
       sectionId={section.id}
       sectionTitle={section.title}
     />
-  );
+  </>;
 }
 
 function normalizeQuestionNumber(value: string | undefined, total: number) {

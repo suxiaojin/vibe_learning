@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, BookOpenCheck, Play } from "lucide-react";
 import { redirect } from "next/navigation";
 import { StudentPageShell } from "@/components/student-page-shell";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { CourseKnowledgeMap } from "@/components/course-knowledge-map";
 import { getCurrentUser } from "@/lib/auth";
 import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
@@ -45,6 +46,7 @@ export default async function GuidePage({
 
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-3xl">
+      {user && <StudyActivityTracker userId={user.id} />}
       <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={withCoursePreview(`/learn/stages?course=${access.group.key}#chapter-${access.chapter.id}`, preview)}>
           <ArrowLeft size={22} />

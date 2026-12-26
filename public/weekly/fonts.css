@@ -1,0 +1,14 @@
+@font-face{font-family:Brush;font-weight:400;font-display:swap;src:url('assets/title-ma-shan-zheng.woff2') format('woff2');}
+@font-face{font-family:Ink;font-weight:400;font-display:swap;src:url('assets/title-zhi-mang-xing.woff2') format('woff2');}
+@font-face{font-family:DM;font-weight:400;font-display:swap;src:url('assets/dm-sans-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:DM;font-weight:500;font-display:swap;src:url('assets/dm-sans-latin-500-normal.woff2') format('woff2');}
+@font-face{font-family:DM;font-weight:700;font-display:swap;src:url('assets/dm-sans-latin-700-normal.woff2') format('woff2');}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-100-wght-normal.woff2') format('woff2');unicode-range:U+76CF;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-112-wght-normal.woff2') format('woff2');unicode-range:U+52AA;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-113-wght-normal.woff2') format('woff2');unicode-range:U+5012,U+706F;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-114-wght-normal.woff2') format('woff2');unicode-range:U+66FE,U+82CF;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-115-wght-normal.woff2') format('woff2');unicode-range:U+4E60,U+7B97,U+96BE;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-116-wght-normal.woff2') format('woff2');unicode-range:U+5411,U+5468,U+5DF1,U+6BCF,U+706B;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-117-wght-normal.woff2') format('woff2');unicode-range:U+4E07,U+5149,U+5F97,U+800C,U+8BB0,U+90FD;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-118-wght-normal.woff2') format('woff2');unicode-range:U+4F60,U+529B,U+5B66,U+5BB6,U+5C0F,U+62A5,U+6536,U+6570,U+65F6,U+7ECF,U+81EA,U+85CF,U+884C,U+8FD9,U+9053,U+95F4,U+9898;}
+@font-face{font-family:Song;font-weight:200 900;font-display:swap;src:url('assets/noto-serif-sc-119-wght-normal.woff2') format('woff2');unicode-range:U+4E00,U+6709,U+7684,U+FF0C;}

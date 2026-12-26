@@ -7,6 +7,8 @@ import { getMedalLevel, getMedalRule } from "@/lib/rewards";
 import { getBlockedUserIds, getFollowingIds } from "@/lib/social";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
 import { getRegionMajorName } from "@/lib/region-major-name";
+import { weeklyShareCard, weeklyShareRequest } from "@/lib/weekly-share";
+import type { WeeklySnapshot } from "@/lib/weekly-reports";
 
 const postStudentProfileSelect = {
   avatarColor: true,
@@ -120,13 +122,30 @@ type BuddyHotPostRow = {
 const buddyHotWindowMs = 30 * 24 * 60 * 60 * 1000;
 const buddyHotHalfLifeSeconds = 7 * 24 * 60 * 60;
 
+async function loadWeeklyShare(authorId: string, input: unknown) {
+  const now = new Date();
+  const request = weeklyShareRequest(input, now);
+  if (!request) throw new BuddyError("BUDDY_POST_INVALID_WEEK", "请重新选择要分享的周报内容。");
+  const report = await prisma.weeklyReport.findFirst({
+    where: {
+      userId: authorId,
+      issue: { weekStart: request.weekStart, publishedAt: { lte: now } }
+    },
+    select: { data: true, issue: { select: { config: true } } }
+  });
+  if (!report) throw new BuddyError("BUDDY_POST_WEEK_UNAVAILABLE", "这份周报暂时无法分享，请返回周报列表查看。", 404);
+  return weeklyShareCard(report.data as unknown as WeeklySnapshot, report.issue.config, request.weekStart, request.fields);
+}
+
 export async function createBuddyPost(authorId: string, contentInput: string, shareInput?: unknown) {
   const content = normalizePostContent(contentInput);
-  const share = normalizeBuddyShareInput(shareInput);
+  const share = shareInput && typeof shareInput === "object" && "type" in shareInput && shareInput.type === "weekly_report_card"
+    ? await loadWeeklyShare(authorId, shareInput)
+    : normalizeBuddyShareInput(shareInput);
   if (shareInput && typeof shareInput === "object" && "type" in shareInput && shareInput.type === "ai_study_qa_card" && !share) {
     throw new BuddyError("BUDDY_POST_INVALID_AI_STUDY_SHARE", "分享的问答内容不完整，请重新打开分享预览。");
   }
-  if (!content && share?.type !== "ai_study_qa_card") {
+  if (!content && share?.type !== "ai_study_qa_card" && share?.type !== "weekly_report_card") {
     throw new BuddyError("BUDDY_POST_EMPTY", "动态内容不能为空。");
   }
   if (content) {

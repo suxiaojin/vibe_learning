@@ -1,0 +1,73 @@
+.brand{display:inline-flex;align-items:center;color:inherit;text-decoration:none;pointer-events:auto}
+.brand .back{height:1.04em;width:1em;transform:rotate(90deg)}
+button.moment{white-space:normal;text-align:left;justify-content:start}
+.moment>span>span{display:block;font-size:1.06rem}
+.moment small{display:inline-block;margin-left:1.2em;letter-spacing:0;color:var(--teal);font-size:.8rem}
+.title-wrap h1{font-size:calc(1em * var(--scale))}
+.title-wrap h1.custom{font-family:STXingkai,KaiTi,STKaiti,serif}
+.title-wrap h1.custom span{transform:none}
+.title-wrap:has(h1.custom) .swash{bottom:-34%;transform:rotate(-3deg) scaleY(.5)}
+.salute{max-width:min(43vw,25em);overflow-wrap:anywhere}
+.rail button:before{box-shadow:0 0 4px #0e324f80}
+.note h3,.choices i,.note-top>span:first-child{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.note h3{-webkit-line-clamp:3}
+.note-top>span:first-child{-webkit-line-clamp:1;max-width:70%}
+.choices i{-webkit-line-clamp:1;line-height:1.6}
+.choices span,.choices i{min-width:0}
+.timeline li.yes svg{color:var(--teal);background:#daede4}
+.timeline li.no svg{color:#b85643;background:#f8e3db}
+.timeline li span{letter-spacing:0;white-space:nowrap;font-size:.81em}
+.night .line{max-width:25em}
+.retry .page-copy{max-width:40vw}
+.hours .big{white-space:nowrap}
+.hours .line{letter-spacing:0}
+.work .quiet{margin:2em 0;max-width:23em;line-height:2;font-size:1.08rem}
+.work:has(.quiet) .still{width:min(39vw,57vh)}
+.retry .line{max-width:23em}
+.work .total{flex-wrap:wrap;row-gap:0}
+.end .page-copy{max-width:39vw}
+.end .signoff{overflow-wrap:anywhere}
+#popup .option{margin:.4em 0;overflow-wrap:anywhere}
+#popup p{overflow-wrap:anywhere}
+#popup a{text-decoration:none}
+#postText{border:1px solid #c7d9d4;border-radius:8px;display:block;width:100%;padding:12px;min-height:84px;font:inherit;color:inherit;resize:vertical}
+#postError{font-size:14px;color:#b25139}
+.day-detail{min-height:1.45em}
+@media (max-aspect-ratio:9/10),(max-width:760px){
+ .salute{max-width:84vw}
+ .retry .page-copy,.end .page-copy{max-width:100%}
+ .note .timeline span{font-size:clamp(9px,2.4vw,14px)}
+ .brand{gap:.35em}
+ .moment>span>span{font-size:.95rem}
+ .moment small{margin-left:.6em}
+ .day-detail{font-size:.87rem}
+ .choices{column-gap:1em}
+ .retry .line{letter-spacing:0}
+ .retry .answer-line{white-space:normal}
+ .signoff{max-width:84vw}
+ .work:has(.quiet) .still{width:min(73vw,34vh);right:0;bottom:9vh}
+}
+@media (max-height:740px){
+ .note h3{-webkit-line-clamp:2}
+ .note .timeline span{font-size:.74em}
+}
+@media (max-width:380px){
+ .brand .back{display:none}
+ .note-top{font-size:.8rem}
+ .moment>span>span{font-size:.84rem}
+ .moment small{font-size:.76rem}
+ .end .signoff{font-size:.85rem}
+ .hours .line,.hours .change{font-size:.88rem}
+}
+@media (max-width:350px){
+ .moment small{display:none}
+ .save-options{gap:.42em}
+ .choices span{gap:.4em}
+}
+@media (max-height:560px) and (orientation:landscape){
+ .note{font-size:.9rem}
+ .retry .page-copy{max-width:40vw}
+ .end .page-copy{max-width:46vw}
+ .salute{max-width:43vw}
+}
+@media(hover:hover){.moment:hover small{text-decoration:underline}}

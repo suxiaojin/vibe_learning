@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AiStudyProjectLearningView } from "@/components/ai-study/project-learning-view";
+import { StudyActivityTracker } from "@/components/study-activity-tracker";
 import { StudyPartPicker } from "@/components/ai-study/study-part-picker";
 import { getCurrentUser } from "@/lib/auth";
 import { guestStudyViewerId, accessibleAiStudyProjectWhere } from "@/lib/study-project-access";
@@ -105,7 +106,8 @@ export default async function StudyBuddyProjectPage({
   const resumePart = !query?.node && query?.selectPart !== "1";
   const partStorageKey = `vibe-ai-study-last-part:v1:${user.id}:${canonicalId}`;
 
-  return (
+  return <>
+    <StudyActivityTracker userId={user.id} />
     <AiStudyProjectLearningView
       backHref="/study-buddy"
       backTitle="返回项目列表"
@@ -129,5 +131,5 @@ export default async function StudyBuddyProjectPage({
       requestedNodeId={query?.node}
       viewerUserId={user.id}
     />
-  );
+  </>;
 }

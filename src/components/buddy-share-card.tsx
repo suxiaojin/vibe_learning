@@ -5,6 +5,8 @@ import { CollapsiblePostText } from "@/components/collapsible-post-text";
 import { RichTextContent } from "@/components/rich-text-content";
 import { normalizeBuddyShareInput, type BuddyShareCard } from "@/lib/buddy-share-cards";
 import { cn } from "@/lib/utils";
+import { parseWeek, weekLabel } from "@/lib/weekly-dates";
+import type { WeeklyShareCard } from "@/lib/weekly-share";
 
 const heatmapLevelClasses = [
   "border-slate-200 bg-slate-100",
@@ -37,7 +39,42 @@ export function BuddyShareCardView({ card, compact = false, full = false }: { ca
     return <AiStudyQaShareCard card={card} compact={compact} full={full} />;
   }
 
+  if (card.type === "weekly_report_card") {
+    return <WeeklyReportShareCard card={card} compact={compact} />;
+  }
+
   return <ActiveLearningShareCard card={card} compact={compact} />;
+}
+
+function WeeklyReportShareCard({ card, compact }: { card: WeeklyShareCard; compact: boolean }) {
+  const start = parseWeek(card.week);
+  if (!start) return null;
+  return (
+    <figure className="isolate m-0 overflow-hidden rounded-2xl border border-[#214c621c] bg-[#fffdf6] text-[#193f51] shadow-sm">
+      <figcaption className={cn("relative isolate flex flex-col justify-center overflow-hidden bg-[#135889] text-white",
+        compact ? "min-h-32 px-4 py-4" : "min-h-40 px-5 py-5 sm:min-h-48 sm:px-7")}>
+        {/* The verified poster can be a private deployment's same-origin media endpoint. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" className="absolute inset-0 -z-20 size-full object-cover object-[64%_50%]" loading="lazy" src={card.poster} />
+        <span aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#052957b8] via-[#06335a5c] to-transparent" />
+        <span className="flex items-center gap-2 text-xs font-semibold tracking-widest">
+          VIBE <span aria-hidden="true" className="h-px w-6 bg-[#ffdf89]" /> 学习周报
+        </span>
+        <span className={cn("my-2 break-all font-serif font-bold tracking-wide", compact ? "text-2xl" : "text-3xl sm:text-4xl")}>{card.title}</span>
+        <time dateTime={card.week} className="text-xs font-medium tabular-nums tracking-wider">{weekLabel(start)}</time>
+      </figcaption>
+      {card.metrics.length > 0 && (
+        <dl className="flex flex-wrap gap-y-3 px-2 py-4">
+          {card.metrics.map(([label, value]) => (
+            <div key={label} className="flex-1 basis-[8rem] px-2 text-center">
+              <dt className="text-xs font-medium text-[#526f76]">{label}</dt>
+              <dd className="mt-1 text-[15px] font-bold tabular-nums text-[#087775]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </figure>
+  );
 }
 
 function AiStudyQaShareCard({

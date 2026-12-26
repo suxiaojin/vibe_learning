@@ -32,6 +32,8 @@ function isPublicAsset(pathname: string) {
   return (
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/uploads/") ||
+    pathname.startsWith("/weekly/") ||
+    pathname.startsWith("/api/weekly-reports/media/") ||
     pathname.startsWith("/api/homepage/images/") ||
     pathname === "/favicon.ico" ||
     publicAssetPattern.test(pathname)
