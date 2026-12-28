@@ -10,6 +10,7 @@ import { henanMathPastExamScope, isHenanThreeYearMath } from "@/lib/henan-math-p
 import { pastExamNewBadgeSelect, unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { getStudentLearningPath, type SyllabusPathGroup } from "@/lib/syllabus-learning";
 import { prisma } from "@/lib/prisma";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
 import { readStudentReturnTo, readTrialSelection } from "@/lib/trial-course-selection";
 
 export default async function CourseCenterPage({ searchParams }: {
@@ -67,7 +68,7 @@ export default async function CourseCenterPage({ searchParams }: {
       ownerType: "public_subject",
       status: "published"
     },
-    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    orderBy: pastExamOrderBy,
     take: 3,
     select: { id: true, title: true, ...pastExamNewBadgeSelect(user?.id) }
   }) : null;
@@ -76,7 +77,7 @@ export default async function CourseCenterPage({ searchParams }: {
     isHenanThreeYearMath(profile.region, majorIcon?.name);
   const mathPapers = isHenanMath ? await prisma.examPaper.findMany({
     where: henanMathPastExamScope({ regionId: profile.regionId!, majorId: profile.majorId! }),
-    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    orderBy: pastExamOrderBy,
     take: 3,
     select: { id: true, title: true, ...pastExamNewBadgeSelect(user?.id) }
   }) : null;

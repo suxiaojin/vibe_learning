@@ -5,11 +5,12 @@ import { pastExamNewBadgeSelect } from "@/lib/past-exam-new-badge";
 import { prisma } from "@/lib/prisma";
 import type { LearningOwnerType } from "@/lib/syllabus-learning";
 import { pastExamScope } from "@/lib/past-exam-purchase";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
 
 export async function listPastExamSummaries(where: Prisma.ExamPaperWhereInput) {
   const papers = await prisma.examPaper.findMany({
     where,
-    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    orderBy: pastExamOrderBy,
     select: {
       id: true,
       title: true,
@@ -34,7 +35,7 @@ export async function getPastExams(userId: string, courseKey: LearningOwnerType,
       ...(paperId ? { id: paperId } : {}),
       ...(courseKey === "major" ? { majorId: ownerId } : { publicSubjectId: ownerId })
     },
-    orderBy: [{ year: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    orderBy: pastExamOrderBy,
     select: {
       id: true, title: true, year: true, diamondPrice: true, questionTypeConfig: true,
       ...pastExamNewBadgeSelect(userId),

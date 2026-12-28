@@ -25,6 +25,7 @@ import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
 import { buildQuestionBankKnowledgeCopyMapping, preserveQuestionBankKnowledgeLinks } from "@/lib/question-bank-copy";
 import { revalidatePastExamLists } from "@/lib/past-exam-new-badge";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
 import type { QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { deleteAiStudyObject } from "@/lib/ai-study-storage";
 import { getBeijingDate } from "@/lib/rewards";
@@ -1837,6 +1838,18 @@ function ownerPaperWhere(ownerType: QuestionBankOwnerType, ownerId: string, regi
   };
 }
 
+async function lockCopiedPaperOrder(tx: Prisma.TransactionClient, ownerType: QuestionBankOwnerType, ownerId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`question-bank-order:${ownerType}:${ownerId}`}, 0))`;
+}
+
+async function lastCopiedPaperOrder(tx: Prisma.TransactionClient, ownerType: QuestionBankOwnerType, ownerId: string) {
+  const { _max } = await tx.examPaper.aggregate({
+    where: { ...ownerPaperWhere(ownerType, ownerId), copiedFromRegionId: { not: null } },
+    _max: { otherSortOrder: true }
+  });
+  return _max.otherSortOrder ?? 0;
+}
+
 class QuestionBankCopyError extends Error {}
 
 async function assertQuestionBankOwnerRegion(ownerType: QuestionBankOwnerType, ownerId: string, regionId: string) {
@@ -2193,6 +2206,8 @@ export async function copyQuestionBankPaper(
   let copiedPaperId = "";
   try {
     const copiedPaper = await prisma.$transaction(async (tx) => {
+      await lockCopiedPaperOrder(tx, targetOwnerType, targetOwnerId);
+      const otherSortOrder = await lastCopiedPaperOrder(tx, targetOwnerType, targetOwnerId) + 1;
       const paper = await tx.examPaper.create({
         data: {
           regionId: targetRegionId,
@@ -2207,6 +2222,7 @@ export async function copyQuestionBankPaper(
           copiedFromRegionId: plan.sourcePaper.regionId,
           copiedFromRegionName: plan.sourcePaper.region.name,
           isCrossRegionCopy: plan.sourcePaper.regionId !== targetRegionId,
+          otherSortOrder,
           description: plan.sourcePaper.description,
           questionBankStructure: plan.sourcePaper.questionBankStructure,
           ...(plan.sourcePaper.questionTypeConfig === null
@@ -2292,7 +2308,7 @@ export async function copyQuestionBankPaper(
       copiedFromRegionId: { not: null }
     },
     select: { id: true },
-    orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }]
+    orderBy: pastExamOrderBy
   });
   const copiedPaperIndex = Math.max(0, orderedPapers.findIndex((paper) => paper.id === copiedPaperId));
   const query = new URLSearchParams({
@@ -2410,6 +2426,59 @@ export async function reorderQuestionBankOwners(formData: FormData) {
   );
 
   revalidatePath("/sxjvbcontrol/question-banks");
+}
+
+export async function reorderCopiedQuestionBankPapers(input: {
+  ownerType: QuestionBankOwnerType;
+  ownerId: string;
+  province: string;
+  examType: string;
+  originalOrder: string[];
+  order: string[];
+}): Promise<{ error: string | null }> {
+  await requireAdmin();
+  const { ownerType, ownerId, province, examType, originalOrder, order } = input;
+  if ((ownerType !== "major" && ownerType !== "public_subject") || !ownerId || !province || !examType ||
+    !Array.isArray(originalOrder) || !Array.isArray(order) || order.some((id) => typeof id !== "string") ||
+    new Set(order).size !== order.length || originalOrder.length !== order.length) {
+    return { error: "题库排序参数无效。" };
+  }
+
+  try {
+    const saved = await prisma.$transaction(async (tx) => {
+      await lockCopiedPaperOrder(tx, ownerType, ownerId);
+      const papers = await tx.examPaper.findMany({
+        where: {
+          ...ownerPaperWhere(ownerType, ownerId),
+          region: { province, studySystem: examType },
+          copiedFromRegionId: { not: null }
+        },
+        select: { id: true, otherSortOrder: true, updatedAt: true },
+        orderBy: pastExamOrderBy
+      });
+      const byId = new Map(papers.map((paper) => [paper.id, paper]));
+      if (papers.length !== order.length || papers.some((paper, index) => paper.id !== originalOrder[index]) ||
+        order.some((id) => !byId.has(id))) return false;
+
+      let nextOrder = await lastCopiedPaperOrder(tx, ownerType, ownerId);
+      const positions = papers.map((paper) => paper.otherSortOrder ?? ++nextOrder);
+      await Promise.all(order.map((id, index) => {
+        const paper = byId.get(id)!;
+        return paper.otherSortOrder === positions[index] ? null : tx.examPaper.update({
+          where: { id, updatedAt: paper.updatedAt },
+          data: { otherSortOrder: positions[index], updatedAt: paper.updatedAt }
+        });
+      }));
+      return true;
+    });
+    if (!saved) return { error: "题库列表已发生变化，请刷新后重新排序。" };
+  } catch {
+    return { error: "排序保存失败，请刷新后重试。" };
+  }
+
+  revalidatePath("/sxjvbcontrol/question-banks");
+  revalidatePastExamLists();
+  return { error: null };
 }
 
 export async function updateQuestionBankPaper(formData: FormData) {

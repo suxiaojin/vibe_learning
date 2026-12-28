@@ -988,6 +988,7 @@ model ExamPaper {
   isCrossRegionCopy  Boolean               @default(false)
   isNew              Boolean               @default(false)
   newBadgeVersion    Int                   @default(0)
+  otherSortOrder     Int?
   status             ContentStatus         @default(draft)
   sortOrder          Int                   @default(0)
   region             Region                @relation(fields: [regionId], references: [id], onDelete: Cascade)

@@ -8,12 +8,13 @@ import { henanMathPastExamScope, henanMathQuestionOrder } from "@/lib/henan-math
 import { listPastExamSummaries } from "@/lib/past-exams";
 import { pastExamNewBadgeSelect, unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { prisma } from "@/lib/prisma";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
 
 export default async function MathPastExamsPage() {
   const user = await getCurrentUser();
   const papers = user ? await prisma.examPaper.findMany({
     where: henanMathPastExamScope({ userId: user.id }),
-    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    orderBy: pastExamOrderBy,
     select: {
       id: true,
       title: true,

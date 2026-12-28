@@ -8,12 +8,13 @@ import { henanEnglishPastExamScope, isHenanThreeYearEnglish } from "@/lib/henan-
 import { listPastExamSummaries } from "@/lib/past-exams";
 import { pastExamNewBadgeSelect, unreadPastExamBadgeVersion } from "@/lib/past-exam-new-badge";
 import { prisma } from "@/lib/prisma";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
 
 export default async function EnglishPastExamsPage() {
   const user = await getCurrentUser();
   const papers = user ? await prisma.examPaper.findMany({
     where: henanEnglishPastExamScope(user.id),
-    orderBy: [{ year: { sort: "desc", nulls: "last" } }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    orderBy: pastExamOrderBy,
     select: {
       id: true,
       title: true,

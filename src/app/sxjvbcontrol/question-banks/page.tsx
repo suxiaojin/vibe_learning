@@ -7,8 +7,10 @@ import {
   ChevronRight,
   FilePlus2,
   Filter,
+  GripVertical,
   LibraryBig,
   ListFilter,
+  ListOrdered,
   Search,
   Trash2
 } from "lucide-react";
@@ -20,6 +22,7 @@ import { QuestionBankImportDialog } from "@/components/question-bank-import-dial
 import { QuestionBankFilterForm } from "@/components/question-bank-filter-form";
 import { QuestionBankSidebar } from "@/components/question-bank-sidebar";
 import { QuestionBankNewBadge } from "@/components/question-bank-new-badge";
+import { QuestionBankPaperOrderBody } from "@/components/question-bank-paper-order-body";
 import { requireAdmin } from "@/lib/auth";
 import { ensureDefaultQuestionBankCatalog, type QuestionBankOwnerType } from "@/lib/question-bank-catalog";
 import { buildAiReferenceKnowledgeTree } from "@/lib/question-bank-ai-reference";
@@ -28,6 +31,8 @@ import { isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
 import { prisma } from "@/lib/prisma";
 import { maxProjectDiamondPrice } from "@/lib/project-diamond-price";
 import { cn } from "@/lib/utils";
+import { pastExamOrderBy } from "@/lib/question-bank-paper-order";
+import type { Prisma } from "@prisma/client";
 
 type SearchParams = {
   type?: string;
@@ -40,6 +45,7 @@ type SearchParams = {
   mapped?: string;
   unmapped?: string;
   view?: string;
+  sortAll?: string;
 };
 
 type RegionOption = {
@@ -336,13 +342,15 @@ export default async function QuestionBanksPage({
   };
   const copiedPaperWhere = { ...ownerPapersWhere, copiedFromRegionId: { not: null } };
   const paperWhere = otherBanks ? copiedPaperWhere : { ...ownerPapersWhere, copiedFromRegionId: null };
+  const paperOrderBy: Prisma.ExamPaperOrderByWithRelationInput[] = otherBanks ? pastExamOrderBy : [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }];
+  const sortAllPapers = otherBanks && params?.sortAll === "1";
   const totalPapers = await prisma.examPaper.count({ where: paperWhere });
   const otherBankCount = otherBanks
     ? totalPapers
     : await prisma.examPaper.count({ where: copiedPaperWhere });
   const totalPages = Math.max(1, Math.ceil(totalPapers / pageSize));
   const requestedPage = Math.max(1, Number(params?.page || 1) || 1);
-  const currentPage = Math.min(requestedPage, totalPages);
+  const currentPage = sortAllPapers ? 1 : Math.min(requestedPage, totalPages);
   const [papers, selectedPaperNames] = await Promise.all([
     prisma.examPaper.findMany({
       where: paperWhere,
@@ -352,9 +360,8 @@ export default async function QuestionBanksPage({
           select: { questions: true, purchases: true }
         }
       },
-      orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
-      skip: (currentPage - 1) * pageSize,
-      take: pageSize
+      orderBy: paperOrderBy,
+      ...(sortAllPapers ? {} : { skip: (currentPage - 1) * pageSize, take: pageSize })
     }),
     prisma.examPaper.findMany({
       where: paperWhere,
@@ -365,7 +372,7 @@ export default async function QuestionBanksPage({
           select: { questions: true }
         }
       },
-      orderBy: [{ year: "desc" }, { updatedAt: "desc" }, { id: "asc" }]
+      orderBy: paperOrderBy
     })
   ]);
   const pageNumbers = visiblePages(totalPages, currentPage);
@@ -514,13 +521,21 @@ export default async function QuestionBanksPage({
                 <Search aria-hidden="true" className="text-[#0872b9]" size={28} strokeWidth={2.2} />
                 关键词搜索
               </Link>
+              {otherBanks && (totalPages > 1 || sortAllPapers) && (
+                <Link className="grid min-h-12 justify-items-center gap-1 text-xs font-medium text-[#071b38]"
+                  href={`${ownerHref(selectedOwner, 1, selectedProvince, selectedExamType, true)}${sortAllPapers ? "" : "&sortAll=1"}`}>
+                  <ListOrdered aria-hidden="true" className="text-[#0872b9]" size={28} strokeWidth={2.2} />
+                  {sortAllPapers ? "返回分页" : "跨页排序"}
+                </Link>
+              )}
             </div>
+            {otherBanks && papers.length > 1 && <p className="mb-3 text-xs text-slate-500">拖动题库名称左侧的手柄调整顺序，松开后自动保存。</p>}
 
             <section className="overflow-visible rounded-t-lg bg-white">
               <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
                 <thead className="bg-[#f0f1f4] text-[#030712]">
                   <tr className="h-11">
-                    <th className="border-r border-[#e0e3e8] px-3 font-bold">{headerLabel("题库名称")}</th>
+                    <th className={cn("border-r border-[#e0e3e8] px-3 font-bold", otherBanks && "min-w-[220px]")}>{headerLabel("题库名称")}</th>
                     {otherBanks && <th className="w-[165px] border-r border-[#e0e3e8] px-3 font-bold">{headerLabel("来源")}</th>}
                     <th className="w-[90px] border-r border-[#e0e3e8] px-3 font-bold">{headerLabel("题数")}</th>
                     <th className="w-[205px] border-r border-[#e0e3e8] px-3 font-bold">{headerLabel("区域信息")}</th>
@@ -533,7 +548,17 @@ export default async function QuestionBanksPage({
                     <th className="w-[250px] px-3 font-bold"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <QuestionBankPaperOrderBody
+                  key={`${selectedOwner.type}:${selectedOwner.id}:${selectedProvince}:${selectedExamType}:${otherBanks}:${sortAllPapers}:${currentPage}:${selectedPaperNames.map((paper) => paper.id).join(",")}`}
+                  enabled={otherBanks}
+                  ownerType={selectedOwner.type}
+                  ownerId={selectedOwner.id}
+                  province={selectedProvince}
+                  examType={selectedExamType}
+                  allPaperIds={selectedPaperNames.map((paper) => paper.id)}
+                  visiblePaperIds={papers.map((paper) => paper.id)}
+                  columnCount={columnCount}
+                >
                   {papers.length === 0 ? (
                     <tr>
                       <td className="h-64 border-b border-[#e5e7eb] text-center text-sm text-slate-500" colSpan={columnCount}>
@@ -549,13 +574,19 @@ export default async function QuestionBanksPage({
                           paper.id === params?.copiedPaperId ? "bg-emerald-50" : index === 0 ? "bg-[#e0e3e8]" : "bg-[#fbfbfc]"
                         )}
                         id={`paper-${paper.id}`}
+                        data-paper-order-id={otherBanks ? paper.id : undefined}
                         key={paper.id}
                       >
                         <td className="px-3 font-medium text-[#071b38]">
-                          <Link className="text-[#071b38] hover:text-[#006aff] hover:underline" href={paperHref(paper.id, selectedProvince, selectedExamType)}>
-                            {paper.title}
-                          </Link>
-                          {otherBanks && paper.isNew && <QuestionBankNewBadge />}
+                          <div className={cn(otherBanks && "flex min-w-0 items-center gap-2")}>
+                            {otherBanks && <button aria-label={`拖动调整 ${paper.title} 的排序`} title="拖动排序（也可使用方向键）" className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-slate-400 hover:bg-white hover:text-[#006aff] active:cursor-grabbing" data-paper-drag-handle="true" draggable type="button"><GripVertical aria-hidden="true" size={17} /></button>}
+                            <span className="min-w-0">
+                              <Link className="text-[#071b38] hover:text-[#006aff] hover:underline" href={paperHref(paper.id, selectedProvince, selectedExamType)}>
+                                {paper.title}
+                              </Link>
+                              {otherBanks && paper.isNew && <QuestionBankNewBadge />}
+                            </span>
+                          </div>
                         </td>
                         {otherBanks && <td className="px-3 text-[#071b38]">{paper.copiedFromRegionName || "-"}</td>}
                         <td className="px-3 text-[#071b38]">{paper._count.questions}</td>
@@ -655,11 +686,11 @@ export default async function QuestionBanksPage({
                       </tr>
                     );
                   })}
-                </tbody>
+                </QuestionBankPaperOrderBody>
               </table>
             </section>
 
-            <div className="flex items-center justify-end gap-4 px-2 py-5 text-sm text-[#071b38]">
+            {!sortAllPapers && <div className="flex items-center justify-end gap-4 px-2 py-5 text-sm text-[#071b38]">
               <Link
                 className={cn("grid size-8 place-items-center text-slate-400", currentPage > 1 ? "hover:text-[#006aff]" : "pointer-events-none opacity-40")}
                 href={ownerHref(selectedOwner, Math.max(1, currentPage - 1), selectedProvince, selectedExamType, otherBanks)}
@@ -684,7 +715,7 @@ export default async function QuestionBanksPage({
               >
                 <ChevronRight size={18} />
               </Link>
-            </div>
+            </div>}
           </div>
         </section>
       </section>
