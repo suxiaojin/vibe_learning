@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { getStudentThemeStyle, getThemeArea, type ActiveStudentTheme, type StudentThemeConfig } from "@/lib/student-theme";
+import { getStudentAnswerThemeStyle, getStudentThemeStyle, getThemeArea, isStudentThemeAnswerPage, type ActiveStudentTheme, type StudentThemeConfig } from "@/lib/student-theme";
 
 type ThemePreference = "system" | "classic" | "static";
 const storageKey = "vibe-student-theme-preference";
@@ -15,6 +15,7 @@ const context = createContext<{
 export function StudentThemeScope({ children, initialTheme }: { children: ReactNode; initialTheme: ActiveStudentTheme | null }) {
   const pathname = usePathname() ?? "/";
   const area = getThemeArea(pathname);
+  const answerPage = isStudentThemeAnswerPage(pathname);
   const [theme, setTheme] = useState(initialTheme);
   const [preference, setPreference] = useState<ThemePreference>("system");
 
@@ -61,8 +62,13 @@ export function StudentThemeScope({ children, initialTheme }: { children: ReactN
   }
 
   return (
-    <context.Provider value={{ config: visibleConfig, preference, setPreference: updatePreference }}>
-      <div className="contents" data-student-theme={visibleConfig ? "active" : undefined} data-theme-decoration={visibleConfig?.decoration} style={visibleConfig ? getStudentThemeStyle(visibleConfig) : undefined}>
+    <context.Provider value={{ config: answerPage ? null : visibleConfig, preference, setPreference: updatePreference }}>
+      <div
+        className="contents"
+        data-student-theme={visibleConfig ? (answerPage ? "answer" : "active") : undefined}
+        data-theme-decoration={answerPage ? undefined : visibleConfig?.decoration}
+        style={visibleConfig ? (answerPage ? getStudentAnswerThemeStyle(visibleConfig) : getStudentThemeStyle(visibleConfig)) : undefined}
+      >
         {children}
       </div>
     </context.Provider>

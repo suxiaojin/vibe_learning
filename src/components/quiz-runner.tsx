@@ -386,7 +386,7 @@ export function QuizRunner({
   }
 
   return (
-    <section className={cn("flex flex-col overflow-hidden bg-surface", guestMode ? "min-h-0 flex-1 lg:h-dvh" : "h-dvh")}>
+    <section className={cn("student-theme-answer-background flex flex-col overflow-hidden bg-surface", guestMode ? "min-h-0 flex-1 lg:h-dvh" : "h-dvh")}>
       <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-6 sm:gap-5">
         <button
           className="grid size-11 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-[var(--challenge-muted)] hover:text-[var(--challenge-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--challenge-ring)]"
@@ -548,7 +548,7 @@ export function QuizRunner({
               ? "bg-coral/10"
               : checkState === "ungraded"
                 ? "bg-[var(--challenge-muted)]"
-                : "bg-surface"
+                : "student-theme-answer-background bg-surface"
         )}
       >
         {guestActionError && <p className="mx-auto max-w-5xl py-2 text-sm text-coral" role="alert">{guestActionError}</p>}

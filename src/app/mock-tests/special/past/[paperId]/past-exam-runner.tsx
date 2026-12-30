@@ -190,7 +190,7 @@ export function PastExamRunner({ userId, courseKey, paperId, title, questions, q
       setSubmitError(guestMode ? "提交失败，请在当前页面重试。" : "提交状态暂未确认，请点击重试。系统会保留本次答案。");
     } finally { setSubmitting(false); }
   }
-  return <main className="min-h-screen bg-slate-100 px-6 py-6 text-ink">
+  return <main className="student-theme-answer-background min-h-screen bg-slate-100 px-6 py-6 text-ink">
     <div className="mx-auto max-w-[1440px]">
       <header className="rounded-2xl bg-white px-8 pt-6">
         <Link className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-teal" href={guestMode ? "/index#past-papers" : englishExam?.backHref ?? (henanMath ? henanMathPastExamHref : `/mock-tests/special?course=${courseKey}&tab=past`)}><ChevronLeft size={20} aria-hidden="true" />返回</Link>

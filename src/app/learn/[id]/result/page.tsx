@@ -355,7 +355,7 @@ export default async function QuizResultPage({
   if (!currentSession) {
     return (
       <StudentPageShell active="learn" maxWidthClassName="max-w-5xl">
-        <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+        <div className="student-theme-challenge" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
           <section className="panel">
             <h1 className="text-2xl font-semibold text-ink">暂无答题记录</h1>
             <p className="mt-2 text-sm font-medium text-slate-500">完成一次答题后，这里会展示每次作答的对题和错题。</p>
@@ -435,7 +435,7 @@ export default async function QuizResultPage({
   });
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-5xl">
-      <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+      <div className="student-theme-challenge" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
       <section className={cn("overflow-hidden rounded-panel border bg-surface shadow-card", passed ? "border-success/50" : "border-coral/50")}>
         <div className={passed ? "bg-success p-6 text-white" : "bg-coral p-6 text-white"}>
           <div className="flex flex-wrap items-start justify-between gap-4">

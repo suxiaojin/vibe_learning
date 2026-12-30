@@ -2,6 +2,10 @@
   background-color: var(--theme-surface);
 }
 
+[data-student-theme="answer"] .student-theme-answer-background {
+  background-color: var(--theme-background);
+}
+
 [data-student-theme="active"] .student-theme-content {
   position: relative;
 }

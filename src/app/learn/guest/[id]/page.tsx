@@ -65,7 +65,7 @@ export default async function GuestChallengePage({ params, searchParams }: {
   const [settings] = await Promise.all([getSystemSettings(["learningPathTheme"]), preview ? Promise.resolve(null) : recordGuestDailyVisit()]);
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-white" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+    <main className="student-theme-answer-background flex h-dvh flex-col overflow-hidden bg-white" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
       <div className="order-last border-t border-slate-100 bg-surface px-5 py-2 xl:fixed xl:bottom-4 xl:left-4 xl:z-40 xl:border-0 xl:bg-transparent xl:p-0 2xl:bottom-6">
         {!user ? <GuestAccountLinks loginHref={trialSelectionHref("/login", preview ? null : session.majorId ? { ...session, regionId: session.regionId!, majorId: session.majorId } : null)} registerHref={trialSelectionHref("/register", preview ? null : session.majorId ? { ...session, regionId: session.regionId!, majorId: session.majorId } : null)} /> : <span className="text-sm text-slate-600">当前为游客体验，不会更改已有学习方案。</span>}
       </div>

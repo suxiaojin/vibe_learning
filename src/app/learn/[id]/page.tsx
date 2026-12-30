@@ -155,7 +155,7 @@ export default async function SectionQuizPage({
   const settings = await getSystemSettings(["learningPathTheme"]);
 
   return (
-    <main className="h-dvh overflow-hidden bg-white" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+    <main className="student-theme-answer-background h-dvh overflow-hidden bg-white" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
       <QuizRunner
         initialCorrectCount={initialCorrectCount}
         initialIndex={initialIndex}

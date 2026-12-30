@@ -166,16 +166,25 @@ export const presetThemes: StudentThemeDraft[] = [
   }
 ];
 
+export function isStudentThemeAnswerPage(pathname: string) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const challenge = path !== "/learn/stages" && /^\/learn\/(?:guest\/)?[^/]+$/.test(path);
+  const practice = /^\/mock-tests\/special\/(?:past\/)?[^/]+$/.test(path);
+  const guestPaper = /^\/past-exams\/guest\/[^/]+$/.test(path);
+  return challenge || practice || guestPaper;
+}
+
 export function getThemeArea(pathname: string): (typeof themeAreaKeys)[number] | null {
-  if (pathname.startsWith("/sxjvbcontrol") || pathname.startsWith("/api")) return null;
-  // Practice and past-paper catalogues follow the course theme. Only the answering screens are kept neutral.
-  if (pathname === "/mock-tests/special" || pathname === "/mock-tests/special/" || pathname === "/mock-tests/quick") return "learning";
-  if (pathname.startsWith("/mock-tests") || pathname.startsWith("/past-exams")) return null;
-  if (pathname === "/learn" || pathname === "/learn/stages" || /^\/learn\/[^/]+\/guide$/.test(pathname) || pathname.startsWith("/course-center")) return "learning";
-  if (pathname.startsWith("/learn/")) return null;
-  if (pathname.startsWith("/study-buddy") || pathname.startsWith("/buddy-circle")) return "community";
-  if (["/me", "/students", "/settings", "/notifications", "/help"].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"))) return "profile";
-  if (["/login", "/register", "/forgot-password"].includes(pathname)) return "auth";
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path.startsWith("/sxjvbcontrol") || path.startsWith("/api")) return null;
+  if (isStudentThemeAnswerPage(path) || /^\/learn\/(?:guest\/)?[^/]+\/result$/.test(path)) return "learning";
+  if (path === "/mock-tests/special" || path === "/mock-tests/quick") return "learning";
+  if (path.startsWith("/mock-tests") || path.startsWith("/past-exams")) return null;
+  if (path === "/learn" || path === "/learn/stages" || /^\/learn\/[^/]+\/guide$/.test(path) || path.startsWith("/course-center")) return "learning";
+  if (path.startsWith("/learn/")) return null;
+  if (path.startsWith("/study-buddy") || path.startsWith("/buddy-circle")) return "community";
+  if (["/me", "/students", "/settings", "/notifications", "/help"].some((prefix) => path === prefix || path.startsWith(prefix + "/"))) return "profile";
+  if (["/login", "/register", "/forgot-password"].includes(path)) return "auth";
   return "public";
 }
 
@@ -218,6 +227,14 @@ export function getStudentThemeStyle(config: StudentThemeConfig): CSSProperties 
     "--theme-background": config.background,
     "--theme-surface": config.surface,
     "--theme-art-image": config.backgroundAssetId ? `url("/api/student-theme/assets/${config.backgroundAssetId}")` : "none"
+  } as CSSProperties;
+}
+
+// Keep quiz controls, question surfaces and correctness feedback on their existing palette.
+export function getStudentAnswerThemeStyle(config: StudentThemeConfig): CSSProperties {
+  return {
+    "--student-mist-rgb": colorChannels(config.background).join(" "),
+    "--theme-background": config.background
   } as CSSProperties;
 }
 

@@ -448,7 +448,7 @@ export function SpecialPracticeRunner({
   }
 
   return (
-    <main className="min-h-dvh bg-mist">
+    <main className="student-theme-answer-background min-h-dvh bg-mist">
       <div className="grid min-h-dvh gap-6 px-5 py-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="flex min-h-[calc(100dvh-48px)] flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
           <header className="relative border-b border-orange-100 bg-[#fff4e3] px-7 py-7 text-center">
@@ -459,7 +459,7 @@ export function SpecialPracticeRunner({
             <h1 className="px-12 text-2xl font-black leading-8 text-ink">【专项练习】 {sectionTitle}</h1>
           </header>
 
-          <article className="min-h-0 flex-1 overflow-y-auto bg-white px-7 py-8">
+          <article className="student-theme-answer-background min-h-0 flex-1 overflow-y-auto bg-white px-7 py-8">
             <QuestionTypeBadge type={question.type} label={questionTypeLabel} />
             <div aria-level={2} className="mt-6 max-w-4xl text-lg font-semibold leading-8 text-ink" role="heading">
               <RichTextContent value={`${currentIndex + 1}、${question.stem}`} zoomable />
