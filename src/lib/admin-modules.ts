@@ -53,6 +53,7 @@ export async function getAdminModules() {
   try {
     await ensureDefaultAdminModules();
     const modules = await prisma.adminModule.findMany({
+      where: { key: { not: "buddy-comments" } },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }]
     });
     return modules.map((item) => ({ ...item, href: normalizeAdminModuleHref(item.href) }));

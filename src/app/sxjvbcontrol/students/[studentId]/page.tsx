@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BuddyPostImages } from "@/components/buddy-post-images";
+import { BuddyPostText } from "@/components/collapsible-post-text";
 import {
   Activity,
   AlertTriangle,
@@ -26,7 +28,7 @@ import {
   Trophy
 } from "lucide-react";
 import { notFound } from "next/navigation";
-import { addStudentDiamonds, deleteStudentPost, resetStudentPassword, toggleStudentAccountStatus, updateStudentAdminRemark } from "@/app/sxjvbcontrol/actions";
+import { addStudentDiamonds, deleteStudentPost, resetStudentPassword, toggleStudentAccountStatus, updateStudentAdminRemark, updateStudentBuddyPostPermissions } from "@/app/sxjvbcontrol/actions";
 import { requireAdmin } from "@/lib/auth";
 import { listProfileBuddyPosts } from "@/lib/buddy-posts";
 import { prisma } from "@/lib/prisma";
@@ -148,6 +150,8 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
       phoneNumber: true,
       email: true,
       adminRemark: true,
+      buddyPostImageAllowed: true,
+      buddyPostMentionAllowed: true,
       studentProfile: {
         select: {
           nickname: true,
@@ -354,6 +358,16 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
             <DetailRow label="学制" value={profile?.region?.studySystem || "未选择"} />
             <DetailRow label="注册日期" value={formatDateTime(student.createdAt)} />
             <DetailRow label="最后活跃时间" value={student.lastActiveAt ? formatDateTime(student.lastActiveAt) : "暂无"} />
+            <div className="grid gap-3 border-b border-dashed border-slate-200 py-4 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <span className="font-bold text-slate-700">一起上岸发帖权限</span>
+              <form action={updateStudentBuddyPostPermissions} className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <input type="hidden" name="id" value={student.id} />
+                <input type="hidden" name="returnTo" value={`/sxjvbcontrol/students/${student.id}?tab=basic`} />
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input className="size-4 accent-teal-600" type="checkbox" name="allowImages" defaultChecked={student.buddyPostImageAllowed} />允许发布图片</label>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input className="size-4 accent-teal-600" type="checkbox" name="allowMentions" defaultChecked={student.buddyPostMentionAllowed} />允许 @ 其他用户</label>
+                <button className="secondary-button rounded-md text-sm" type="submit">保存权限</button>
+              </form>
+            </div>
             <PasswordRow studentId={student.id} returnTo={`/sxjvbcontrol/students/${student.id}?tab=basic`} />
             <PasswordChangeLogRow logs={passwordChangeLogs} />
           </div>
@@ -857,10 +871,11 @@ function UserPostCard({ post, returnTo, studentId }: { post: ProfilePost; return
         ) : null}
       </div>
       {post.type === "original" ? (
-        <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-700">{post.content}</p>
+        <div className="mt-3 space-y-3"><p className="whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-700"><BuddyPostText content={post.content} mentions={post.mentions} /></p><BuddyPostImages images={post.images} /></div>
       ) : (
         <div className="mt-3 space-y-3">
-          {post.content ? <p className="whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-700">{post.content}</p> : null}
+          {post.content ? <p className="whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-700"><BuddyPostText content={post.content} mentions={post.mentions} /></p> : null}
+          <BuddyPostImages images={post.images} />
           <UserRepostSourceCard originalPost={post.originalPost} sourceState={post.sourceState} />
         </div>
       )}
@@ -896,7 +911,8 @@ function UserRepostSourceCard({
         <span className="font-semibold text-slate-400">@{originalPost.author.username}</span>
         <span className="font-semibold text-slate-400">· {formatDateTime(originalPost.createdAt)}</span>
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-600">{originalPost.content}</p>
+      <p className="mt-2 whitespace-pre-wrap text-sm font-semibold leading-7 text-slate-600"><BuddyPostText content={originalPost.content} mentions={originalPost.mentions} /></p>
+      <BuddyPostImages images={originalPost.images} />
       {originalPost.type === "repost" ? (
         <div className="mt-3 border-l-2 border-slate-200 pl-3">
           <UserRepostSourceCard depth={depth + 1} originalPost={originalPost.originalPost} sourceState={originalPost.sourceState} />

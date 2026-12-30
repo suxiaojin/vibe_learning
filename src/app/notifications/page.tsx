@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
+  AtSign,
   Bell,
   BellRing,
   CheckCheck,
@@ -8,18 +9,22 @@ import {
   Heart,
   Inbox,
   ListChecks,
+  MessageCircle,
   Repeat2,
+  Trash2,
   UserCheck,
   UserPlus,
   UserX
 } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { NotificationBulkToolbar } from "@/components/notification-bulk-toolbar";
 import { NotificationKeyboardNavigation } from "@/components/notification-keyboard-navigation";
 import { StudentSidebar } from "@/components/student-sidebar";
 import { requireUser } from "@/lib/auth";
 import { acceptBuddyRequest, formatBuddyError, rejectBuddyRequest } from "@/lib/buddies";
+import { assertBuddyCommentPostVisible, deleteBuddyPostCommentFromNotification } from "@/lib/buddy-post-comments";
 import { prisma } from "@/lib/prisma";
 import {
   getUserEventNotificationText,
@@ -49,6 +54,11 @@ type BuddyNotification = {
     } | null;
   } | null;
   postId: string | null;
+  commentPostVisible: boolean;
+  comment: {
+    id: string; postId: string; content: string; deletedAt: Date | null;
+    author: { status: string; blockedUsers: { id: string }[]; blockedBy: { id: string }[] };
+  } | null;
   createdAt: Date;
   readAt: Date | null;
   request: {
@@ -63,6 +73,7 @@ type BuddyNotification = {
     authorId: string;
     content: string | null;
     deletedAt: Date | null;
+    mentions: { recipientId: string }[];
     originalPost: {
       id: string;
       authorId: string;
@@ -81,7 +92,7 @@ const pageSize = 10;
 export default async function NotificationsPage({
   searchParams
 }: {
-  searchParams?: Promise<{ tab?: string; error?: string; manage?: string; notificationId?: string; page?: string }>;
+  searchParams?: Promise<{ tab?: string; error?: string; manage?: string; notificationId?: string; page?: string; notice?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -168,7 +179,7 @@ export default async function NotificationsPage({
   const totalCount = await prisma.userEventNotification.count({ where: { recipientId: user.id } });
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
-  const notifications = await prisma.userEventNotification.findMany({
+  const notificationRows = await prisma.userEventNotification.findMany({
     where: { recipientId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
@@ -180,12 +191,18 @@ export default async function NotificationsPage({
         }
       },
       request: true,
+      comment: { select: { id: true, postId: true, content: true, deletedAt: true, author: { select: {
+        status: true,
+        blockedUsers: { where: { blockedId: user.id }, select: { id: true } },
+        blockedBy: { where: { blockerId: user.id }, select: { id: true } }
+      } } } },
       post: {
         select: {
           id: true,
           authorId: true,
           content: true,
           deletedAt: true,
+          mentions: { where: { recipientId: user.id, active: true }, select: { recipientId: true } },
           originalPost: {
             select: {
               id: true,
@@ -200,6 +217,23 @@ export default async function NotificationsPage({
     skip: (currentPage - 1) * pageSize,
     take: pageSize
   });
+  const commentPostIds = new Set(notificationRows.flatMap((notification) => (
+    notification.postId && ((notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") && notification.comment && !notification.comment.deletedAt || notification.type === "buddy_post_mentioned" && notification.post?.mentions.length)
+      ? [notification.postId] : []
+  )));
+  const visibleCommentPosts = new Set<string>();
+  await Promise.all([...commentPostIds].map(async (postId) => {
+    try {
+      await assertBuddyCommentPostVisible(prisma, postId, user.id);
+      visibleCommentPosts.add(postId);
+    } catch (error) {
+      if (formatBuddyError(error)?.code !== "BUDDY_COMMENT_POST_UNAVAILABLE") throw error;
+    }
+  }));
+  const notifications = notificationRows.map((notification) => ({
+    ...notification,
+    commentPostVisible: Boolean(notification.postId && visibleCommentPosts.has(notification.postId))
+  }));
   const selectedNotification = notifications.find((notification) => notification.id === params?.notificationId) || null;
 
   return (
@@ -210,7 +244,7 @@ export default async function NotificationsPage({
       detail={selectedNotification ? (
         <NotificationDetailPanel
           actions={<BuddyNotificationActions notification={selectedNotification} userId={user.id} />}
-          content={<BuddyNotificationContent notification={selectedNotification} />}
+          content={<BuddyNotificationContent notification={selectedNotification} userId={user.id} currentPage={currentPage} manageMode={manageMode} />}
           icon={buddyNotificationIcon(selectedNotification.type, 22)}
           iconClassName={buddyNotificationIconClass(selectedNotification.type)}
           sentAt={selectedNotification.createdAt}
@@ -218,6 +252,7 @@ export default async function NotificationsPage({
         />
       ) : <NotificationDetailPanel />}
       errorCode={params?.error}
+      noticeCode={params?.notice}
       list={(
         <BuddyNotificationsList
           currentPage={currentPage}
@@ -239,6 +274,7 @@ function NotificationShell({
   currentPage,
   detail,
   errorCode,
+  noticeCode,
   list,
   manageMode,
   systemUnreadCount
@@ -248,6 +284,7 @@ function NotificationShell({
   currentPage: number;
   detail: ReactNode;
   errorCode?: string;
+  noticeCode?: string;
   list: ReactNode;
   manageMode: boolean;
   systemUnreadCount: number;
@@ -255,6 +292,9 @@ function NotificationShell({
   const errorText: Record<string, string> = {
     BUDDY_REQUEST_NOT_ACTIONABLE: "该申请当前不能处理。",
     BUDDY_REQUEST_FORBIDDEN: "不能处理不属于你的申请。",
+    BUDDY_COMMENT_NOTIFICATION_NOT_FOUND: "该评论已不存在或无法删除。",
+    BUDDY_COMMENT_NOT_FOUND: "评论已不存在。",
+    BUDDY_COMMENT_FORBIDDEN: "没有权限删除这条评论。",
     UNKNOWN: "操作失败，请稍后再试。"
   };
   const unreadTotal = systemUnreadCount + buddyUnreadCount;
@@ -345,6 +385,9 @@ function NotificationShell({
                 {errorText[errorCode] || errorText.UNKNOWN}
               </p>
             ) : null}
+            {noticeCode === "comment-deleted" && (
+              <p className="mx-6 mt-5 rounded-lg bg-success/10 px-4 py-3 text-sm font-semibold text-success-strong" role="status">评论已删除。</p>
+            )}
 
             <div className="grid min-h-[620px] lg:grid-cols-[390px_minmax(0,1fr)]">
               <section className="min-w-0 border-r border-slate-200" aria-label="消息列表">
@@ -597,9 +640,51 @@ function NotificationDetailPanel({
   );
 }
 
-function BuddyNotificationContent({ notification }: { notification: BuddyNotification }) {
+function BuddyNotificationContent({ notification, userId, currentPage, manageMode }: {
+  notification: BuddyNotification; userId: string; currentPage: number; manageMode: boolean;
+}) {
   const actorLabel = `@${notification.actorNicknameSnapshot || "对方"}`;
   const actorProfile = notification.actor?.studentProfile;
+
+  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") {
+    const likedComment = notification.type === "buddy_post_comment_liked";
+    const visible = canShowNotificationComment(notification);
+    const commentHref = visible ? `/buddy-circle/posts/${notification.postId}?commentId=${notification.comment?.id}` : undefined;
+    return (
+      <div className="text-base leading-8 text-slate-700">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 break-words"><BuddyActorLine action={likedComment ? "点赞了你的评论" : "评论了你的动态"} actorId={notification.actorId} avatarColor={actorProfile?.avatarColor} avatarImage={actorProfile?.avatarImage} label={actorLabel} /></div>
+          {!likedComment && visible && notification.post?.authorId === userId && (
+            <form id={`delete-comment-${notification.id}`} className="shrink-0" action={deleteCommentFromNotification}>
+              <input name="notificationId" type="hidden" value={notification.id} />
+              <input name="page" type="hidden" value={currentPage} />
+              <input name="manage" type="hidden" value={manageMode ? "1" : "0"} />
+              <ConfirmSubmitButton
+                form={`delete-comment-${notification.id}`}
+                aria-label="删除评论"
+                message="确定删除这条评论吗？它将从动态评论区和对应的互动消息中移除。"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-400 transition hover:bg-coral/10 hover:text-coral focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral"
+              ><Trash2 size={16} />删除评论</ConfirmSubmitButton>
+            </form>
+          )}
+        </div>
+        {visible && (likedComment && commentHref ? (
+          <Link aria-label="查看被点赞的评论" href={commentHref} className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 text-sm leading-6 transition hover:bg-teal/5 hover:text-teal">
+            <span className="min-w-0 whitespace-pre-wrap break-words">{notification.comment?.content}</span><ChevronRight className="shrink-0 text-slate-400" size={18} />
+          </Link>
+        ) : <p className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 text-sm leading-6">{notification.comment?.content}</p>)}
+        <PostPreviewCard content={visible ? notification.post?.content || "查看动态及评论" : undefined} href={commentHref} />
+      </div>
+    );
+  }
+
+  if (notification.type === "buddy_post_mentioned") {
+    const visible = Boolean(notification.commentPostVisible && notification.post?.mentions.length && !notification.post.deletedAt);
+    return <div className="text-base leading-8 text-slate-700">
+      <BuddyActorLine action="在动态中提及了你" actorId={notification.actorId} avatarColor={actorProfile?.avatarColor} avatarImage={actorProfile?.avatarImage} label={actorLabel} />
+      <PostPreviewCard content={visible ? notification.post?.content : undefined} href={visible ? `/buddy-circle/posts/${notification.postId}?view=post` : undefined} />
+    </div>;
+  }
 
   if (notification.type === "buddy_post_liked") {
     return (
@@ -650,6 +735,9 @@ function BuddyNotificationContent({ notification }: { notification: BuddyNotific
     buddy_request_rejected: "拒绝成为你的搭子",
     buddy_post_liked: "点赞了你的动态",
     buddy_post_reposted: "转帖了你的动态",
+    buddy_post_commented: "评论了你的动态",
+    buddy_post_comment_liked: "点赞了你的评论",
+    buddy_post_mentioned: "在动态中提及了你",
     social_followed: "关注了你"
   };
   return (
@@ -869,7 +957,9 @@ function EmptyList({ label }: { label: string }) {
 }
 
 function buddyNotificationIcon(type: BuddyNotification["type"], size: number) {
-  if (type === "buddy_post_liked") return <Heart size={size} />;
+  if (type === "buddy_post_mentioned") return <AtSign size={size} />;
+  if (type === "buddy_post_commented") return <MessageCircle size={size} />;
+  if (type === "buddy_post_liked" || type === "buddy_post_comment_liked") return <Heart size={size} />;
   if (type === "buddy_post_reposted") return <Repeat2 size={size} />;
   if (type === "buddy_request_accepted") return <UserCheck size={size} />;
   if (type === "buddy_request_rejected") return <UserX size={size} />;
@@ -877,7 +967,9 @@ function buddyNotificationIcon(type: BuddyNotification["type"], size: number) {
 }
 
 function buddyNotificationIconClass(type: BuddyNotification["type"]) {
-  if (type === "buddy_post_liked") return "bg-pink-50 text-pink-500";
+  if (type === "buddy_post_mentioned") return "bg-teal/10 text-teal";
+  if (type === "buddy_post_commented") return "bg-sky-50 text-sky-600";
+  if (type === "buddy_post_liked" || type === "buddy_post_comment_liked") return "bg-pink-50 text-pink-500";
   if (type === "buddy_post_reposted") return "bg-teal/10 text-teal";
   if (type === "buddy_request_accepted") return "bg-emerald-50 text-emerald-600";
   if (type === "buddy_request_rejected") return "bg-coral/10 text-coral";
@@ -925,6 +1017,10 @@ function requestStatusText(status: string, expiresAt: Date) {
 
 function getBuddyNotificationSummary(notification: BuddyNotification) {
   const base = getUserEventNotificationText(notification);
+  if (notification.type === "buddy_post_mentioned") return notification.commentPostVisible && notification.post?.mentions.length && notification.post.content ? `${base}：${notification.post.content}` : base;
+  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") {
+    return canShowNotificationComment(notification) ? `${base}：${notification.comment?.content}` : base;
+  }
   if (notification.type === "buddy_post_liked") {
     return notification.post?.content ? `${base}：${notification.post.content}` : base;
   }
@@ -932,6 +1028,11 @@ function getBuddyNotificationSummary(notification: BuddyNotification) {
     return notification.post?.originalPost?.content ? `${base}：${notification.post.originalPost.content}` : base;
   }
   return base;
+}
+
+function canShowNotificationComment(notification: BuddyNotification) {
+  const { post, comment } = notification;
+  return Boolean(notification.commentPostVisible && post && !post.deletedAt && comment && comment.postId === post.id && !comment.deletedAt && comment.author.status === "active" && !comment.author.blockedUsers.length && !comment.author.blockedBy.length);
 }
 
 function stripHtml(value: string) {
@@ -1014,6 +1115,33 @@ async function deleteSelectedNotifications(formData: FormData) {
   revalidatePath("/learn");
   revalidatePath("/notifications");
   redirect(`/notifications?tab=${tab}&page=${page}${manageMode ? "&manage=1" : ""}`);
+}
+
+async function deleteCommentFromNotification(formData: FormData) {
+  "use server";
+  const user = await requireUser();
+  const notificationId = String(formData.get("notificationId") || "");
+  const page = parsePage(String(formData.get("page") || "1"));
+  const manageMode = String(formData.get("manage") || "") === "1";
+  const params = new URLSearchParams({ tab: "buddies", page: String(page) });
+  if (manageMode) params.set("manage", "1");
+
+  let postId: string;
+  try {
+    ({ postId } = await deleteBuddyPostCommentFromNotification(user.id, notificationId));
+  } catch (error) {
+    params.set("error", formatBuddyError(error)?.code || "UNKNOWN");
+    if (notificationId) params.set("notificationId", notificationId);
+    redirect(`/notifications?${params}`);
+  }
+
+  revalidatePath("/notifications");
+  revalidatePath("/learn");
+  revalidatePath("/me");
+  revalidatePath("/buddy-circle");
+  revalidatePath(`/buddy-circle/posts/${postId}`);
+  params.set("notice", "comment-deleted");
+  redirect(`/notifications?${params}`);
 }
 
 async function acceptRequestFromNotification(formData: FormData) {

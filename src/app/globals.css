@@ -95,6 +95,72 @@ body {
   }
 }
 
+.buddy-comment-dialog {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0) scale(0.975);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.buddy-comment-dialog[data-motion="visible"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.buddy-comment-dialog[data-motion="closing"] {
+  transform: translate3d(0, 12px, 0) scale(0.985);
+  transition-duration: 210ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.8, 0.4);
+}
+
+.buddy-comment-dialog::backdrop {
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+
+.buddy-comment-dialog[data-motion="visible"]::backdrop {
+  opacity: 1;
+}
+
+.buddy-comment-dialog[data-motion="closing"]::backdrop {
+  transition-duration: 210ms;
+  transition-timing-function: ease-in;
+}
+
+@media (max-width: 639px) {
+  .buddy-comment-dialog {
+    transform: translate3d(0, 100%, 0);
+    transition-duration: 360ms;
+  }
+
+  .buddy-comment-dialog[data-motion="visible"] {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .buddy-comment-dialog[data-motion="closing"] {
+    transform: translate3d(0, 100%, 0);
+    transition-duration: 240ms;
+  }
+
+  .buddy-comment-dialog[data-motion="closing"]::backdrop {
+    transition-duration: 240ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buddy-comment-dialog,
+  .buddy-comment-dialog[data-motion="visible"],
+  .buddy-comment-dialog[data-motion="closing"] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .buddy-comment-dialog::backdrop {
+    opacity: 1;
+    transition: none;
+  }
+}
+
 .study-buddy-hero-title {
   text-wrap: balance;
 }

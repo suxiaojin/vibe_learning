@@ -5,6 +5,7 @@ import { Ban, Loader2, MoreHorizontal, Trash2, UserMinus, UserPlus } from "lucid
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DismissibleDetails } from "@/components/dismissible-details";
 import { SocialPostCard, type SocialPostNode } from "@/components/social-post-card";
+import type { BuddyPostImageDto, BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
 import { SocialPostActions } from "@/components/social-post-actions";
 import { EmptyState } from "@/components/student-ui";
 import type { BuddyShareCard, BuddyShareType } from "@/lib/buddy-share-cards";
@@ -31,11 +32,14 @@ type FeedPostSource = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images?: BuddyPostImageDto[];
+  mentions?: BuddyPostMentionDto[];
   createdAt: Date | string;
   sharePayload: BuddyShareCard | null;
   shareType: BuddyShareType | null;
   author: FeedUser;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   likedByMe: boolean;
   repostedByMe: boolean;
@@ -49,11 +53,14 @@ export type FeedPost = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images?: BuddyPostImageDto[];
+  mentions?: BuddyPostMentionDto[];
   createdAt: Date | string;
   sharePayload: BuddyShareCard | null;
   shareType: BuddyShareType | null;
   author: FeedUser;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   likedByMe: boolean;
   repostedByMe: boolean;
@@ -124,7 +131,7 @@ export function BuddyFeedLoadMore({
       if (!post?.id) {
         return;
       }
-      setItems((current) => current.some((item) => item.id === post.id) ? current : [post, ...current]);
+      setItems((current) => [post, ...current.filter((item) => item.id !== post.id)]);
     }
 
     window.addEventListener("buddy-post-created", prependCreatedPost);
@@ -243,6 +250,7 @@ function ClientPostActions({ post }: { post: SocialPostNode }) {
       canLike={post.canLike}
       canRepost={post.canRepost}
       initialLikeCount={post.likeCount}
+      initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}
       initialRepostCount={post.repostCount}
       initialReposted={post.repostedByMe}

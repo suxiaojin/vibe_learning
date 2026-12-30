@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 const iconMap = {
   bell: Bell,
   book: BookOpenCheck,
+  comments: MessageSquareText,
   database: Database,
   dashboard: LayoutDashboard,
   graduation: GraduationCap,

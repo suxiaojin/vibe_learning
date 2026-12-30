@@ -1,27 +1,34 @@
 "use client";
 
 import { Heart, Repeat2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { notifyBuddyPostSent } from "@/components/post-success-toast";
 import { cn } from "@/lib/utils";
+import { BuddyPostComments } from "@/components/buddy-post-comments";
 
 export function SocialPostActions({
   canLike,
   canRepost,
+  initialCommentCount,
   initialLikeCount,
   initialLiked,
   initialRepostCount,
   initialReposted,
   postId,
-  repostSource
+  repostSource,
+  defaultCommentsOpen = false,
+  focusCommentId
 }: {
   canLike: boolean;
   canRepost: boolean;
+  initialCommentCount: number;
   initialLikeCount: number;
   initialLiked: boolean;
   initialRepostCount: number;
   initialReposted: boolean;
   postId: string;
+  defaultCommentsOpen?: boolean;
+  focusCommentId?: string;
   repostSource?: {
     authorName: string;
     content: string;
@@ -36,6 +43,17 @@ export function SocialPostActions({
   const [repostContent, setRepostContent] = useState("");
   const [repostOpen, setRepostOpen] = useState(false);
   const [busy, setBusy] = useState<"like" | "repost" | null>(null);
+
+  useEffect(() => {
+    function updateRepost(event: Event) {
+      const change = (event as CustomEvent<{ postId: string; reposted: boolean; count: number }>).detail;
+      if (change.postId !== postId) return;
+      setReposted(change.reposted);
+      setRepostCount(change.count);
+    }
+    window.addEventListener("vibe:buddy-repost-changed", updateRepost);
+    return () => window.removeEventListener("vibe:buddy-repost-changed", updateRepost);
+  }, [postId]);
 
   async function toggleLike() {
     if (busy || (!canLike && !liked)) {
@@ -74,10 +92,7 @@ export function SocialPostActions({
       if (!response.ok) {
         throw new Error("REPOST_FAILED");
       }
-      if (!reposted) {
-        setRepostCount((count) => count + 1);
-      }
-      setReposted(true);
+      window.dispatchEvent(new CustomEvent("vibe:buddy-repost-changed", { detail: { postId, reposted: true, count: repostCount + (reposted ? 0 : 1) } }));
       setRepostContent("");
       setRepostOpen(false);
       notifyBuddyPostSent();
@@ -103,6 +118,7 @@ export function SocialPostActions({
       if (!response.ok) {
         throw new Error("UNREPOST_FAILED");
       }
+      window.dispatchEvent(new CustomEvent("vibe:buddy-repost-changed", { detail: { postId, reposted: false, count: Math.max(0, repostCount - 1) } }));
     } catch {
       setReposted(true);
       setRepostCount(repostCount);
@@ -126,6 +142,8 @@ export function SocialPostActions({
         <Heart className={liked ? "fill-current" : ""} size={18} />
         <span>{likeCount}</span>
       </button>
+
+      <BuddyPostComments postId={postId} enabled={canLike} canRepost={canRepost} repostedByMe={reposted} initialCount={initialCommentCount} defaultOpen={defaultCommentsOpen} focusCommentId={focusCommentId} />
 
       {typeof repostSource !== "undefined" ? (
         reposted ? (
@@ -176,7 +194,7 @@ export function SocialPostActions({
                   <textarea
                     className="mt-4 min-h-44 w-full resize-y border-0 text-base font-medium leading-8 text-ink outline-none placeholder:text-slate-400 sm:mt-5 sm:min-h-56 sm:text-lg"
                     maxLength={300}
-                    placeholder="添加评论"
+                    placeholder="添加转帖文字"
                     value={repostContent}
                     onChange={(event) => setRepostContent(event.target.value)}
                   />

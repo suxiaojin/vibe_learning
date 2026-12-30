@@ -7,6 +7,11 @@ import { getMedalLevel, getMedalRule } from "@/lib/rewards";
 import { getBlockedUserIds, getFollowingIds } from "@/lib/social";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
 import { getRegionMajorName } from "@/lib/region-major-name";
+import { assertBuddyCommentPostVisible, visibleBuddyCommentsWhere } from "@/lib/buddy-post-comments";
+import { containsBuddyPostLink } from "@/lib/buddy-post-content";
+import { saveBuddyRepost } from "@/lib/buddy-post-reposts";
+import { buddyPostExtrasSelect, deleteBuddyPostObjects, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput } from "@/lib/buddy-post-extras";
+import type { BuddyPostImageDto, BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
 
 const postStudentProfileSelect = {
   avatarColor: true,
@@ -33,48 +38,22 @@ export type BuddyFeedFilters = {
   studySystem?: string;
 };
 
-type BuddyPostWithDetails = Prisma.BuddyPostGetPayload<{
-  include: {
-    author: {
-      include: {
-        studentProfile: {
-          select: typeof postStudentProfileSelect;
-        };
-        _count: { select: { attempts: true } };
-      };
-    };
-    originalPost: {
-      include: {
-        author: {
-          include: {
-            studentProfile: {
-              select: typeof postStudentProfileSelect;
-            };
-            _count: { select: { attempts: true } };
-          };
-        };
-        likes: { select: { active: true; createdAt: true; updatedAt: true } };
-        reposts: { select: { id: true } };
-        _count: { select: { likes: true; reposts: true } };
-      };
-    };
-    likes: { select: { active: true; createdAt: true; updatedAt: true } };
-    reposts: { select: { id: true } };
-    _count: { select: { likes: true; reposts: true } };
-  };
-}>;
+type BuddyPostWithDetails = Prisma.BuddyPostGetPayload<{ select: ReturnType<typeof postDetailsSelect> }>;
 
 type BuddyPostSourceRecord = NonNullable<BuddyPostWithDetails["originalPost"]>;
 type BuddyPostSourceDto = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images: BuddyPostImageDto[];
+  mentions: BuddyPostMentionDto[];
   deletedAt: Date | null;
   sharePayload: BuddyShareCard | null;
   shareType: BuddyShareType | null;
   author: ReturnType<typeof toPostUser>;
   createdAt: Date;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   likedByMe: boolean;
   repostedByMe: boolean;
@@ -88,12 +67,15 @@ type BuddyPostDto = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images: BuddyPostImageDto[];
+  mentions: BuddyPostMentionDto[];
   createdAt: Date;
   deletedAt: Date | null;
   sharePayload: BuddyShareCard | null;
   shareType: BuddyShareType | null;
   author: ReturnType<typeof toPostUser>;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   likedByMe: boolean;
   repostedByMe: boolean;
@@ -120,13 +102,13 @@ type BuddyHotPostRow = {
 const buddyHotWindowMs = 30 * 24 * 60 * 60 * 1000;
 const buddyHotHalfLifeSeconds = 7 * 24 * 60 * 60;
 
-export async function createBuddyPost(authorId: string, contentInput: string, shareInput?: unknown) {
+export async function createBuddyPost(authorId: string, contentInput: string, shareInput?: unknown, extras: BuddyPostExtrasInput = {}) {
   const content = normalizePostContent(contentInput);
   const share = normalizeBuddyShareInput(shareInput);
   if (shareInput && typeof shareInput === "object" && "type" in shareInput && shareInput.type === "ai_study_qa_card" && !share) {
     throw new BuddyError("BUDDY_POST_INVALID_AI_STUDY_SHARE", "分享的问答内容不完整，请重新打开分享预览。");
   }
-  if (!content && share?.type !== "ai_study_qa_card") {
+  if (!content && share?.type !== "ai_study_qa_card" && !extras.files?.length) {
     throw new BuddyError("BUDDY_POST_EMPTY", "动态内容不能为空。");
   }
   if (content) {
@@ -136,16 +118,21 @@ export async function createBuddyPost(authorId: string, contentInput: string, sh
     assertPostContentAllowed(JSON.stringify(share));
   }
 
-  const post = await prisma.buddyPost.create({
-    data: {
-      authorId,
-      type: "original",
-      content,
-      sharePayload: share ? share as Prisma.InputJsonValue : undefined,
-      shareType: share?.type
-    },
-    include: postDetailsInclude(authorId)
-  });
+  const uploaded = await storeBuddyPostImages(authorId, extras.files);
+  let post: BuddyPostWithDetails;
+  try {
+    post = await prisma.$transaction(async (tx) => {
+      const created = await tx.buddyPost.create({
+        data: { authorId, type: "original", content, imageCount: uploaded.length, sharePayload: share ? share as Prisma.InputJsonValue : undefined, shareType: share?.type },
+        select: { id: true }
+      });
+      await saveBuddyPostExtras(tx, authorId, created.id, content, extras, uploaded);
+      return tx.buddyPost.findUniqueOrThrow({ where: { id: created.id }, select: postDetailsSelect(authorId) });
+    });
+  } catch (error) {
+    await deleteBuddyPostObjects(uploaded.map((image) => image.objectKey));
+    throw error;
+  }
   return toBuddyPostDto(post, authorId);
 }
 
@@ -167,11 +154,12 @@ const guestPostSelect = {
   id: true,
   type: true,
   content: true,
+  ...buddyPostExtrasSelect,
   sharePayload: true,
   createdAt: true,
   deletedAt: true,
   author: { select: guestPostAuthorSelect },
-  _count: { select: { likes: { where: { active: true } }, reposts: { where: { deletedAt: null } } } }
+  _count: { select: { likes: { where: { active: true } }, reposts: { where: { deletedAt: null } }, comments: { where: visibleBuddyCommentsWhere() } } }
 } satisfies Prisma.BuddyPostSelect;
 
 type GuestPostRecord = Prisma.BuddyPostGetPayload<{ select: typeof guestPostSelect }> & { originalPost?: GuestPostRecord | null };
@@ -180,10 +168,13 @@ type GuestBuddyPost = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images: BuddyPostImageDto[];
+  mentions: BuddyPostMentionDto[];
   sharePayload: BuddyShareCard | null;
   createdAt: string;
   author: ReturnType<typeof toPostUser>;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   originalPost: GuestBuddyPost | null;
 };
@@ -194,10 +185,12 @@ function toGuestBuddyPost(post: GuestPostRecord): GuestBuddyPost {
     id: post.id,
     type: post.type,
     content: post.content || "",
+    ...serializeBuddyPostExtras(post),
     sharePayload: normalizeBuddyShareInput(post.sharePayload),
     createdAt: post.createdAt.toISOString(),
     author: toPostUser(post.author),
     likeCount: post._count.likes,
+    commentCount: post._count.comments,
     repostCount: post._count.reposts,
     originalPost: post.type === "repost" && source && !source.deletedAt && source.author.role === "student" && source.author.status === "active"
       ? toGuestBuddyPost(source) : null
@@ -210,6 +203,24 @@ export async function getGuestBuddyProfile(userId: string) {
     select: guestPostAuthorSelect
   });
   return author ? toPostUser(author) : null;
+}
+
+export async function getBuddyPostDetail(postId: string, viewerId: string) {
+  await assertBuddyCommentPostVisible(prisma, postId, viewerId);
+  const post = await prisma.buddyPost.findUnique({ where: { id: postId }, select: postDetailsSelect(viewerId) });
+  return post ? toBuddyPostDto(post, viewerId) : null;
+}
+
+export async function getGuestBuddyPostDetail(postId: string) {
+  await assertBuddyCommentPostVisible(prisma, postId);
+  const post = await prisma.buddyPost.findUnique({
+    where: { id: postId },
+    select: {
+      ...guestPostSelect,
+      originalPost: { select: { ...guestPostSelect, originalPost: { select: guestPostSelect } } }
+    }
+  });
+  return post ? toGuestBuddyPost(post) : null;
 }
 
 export async function listGuestBuddyFeed(cursor?: string, authorId?: string) {
@@ -259,6 +270,32 @@ export async function deleteBuddyPost(authorId: string, postId: string) {
   }
 }
 
+export async function editBuddyPost(authorId: string, postId: string, contentInput: unknown, extras: BuddyPostExtrasInput = {}) {
+  if (typeof contentInput !== "string") throw new BuddyError("BUDDY_POST_INVALID_CONTENT", "帖子仅支持文字和表情。");
+  const content = normalizePostContent(contentInput);
+  if (content) assertPostContentAllowed(content);
+  const ownerPost = await prisma.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true } });
+  if (!ownerPost) throw new BuddyError("BUDDY_POST_NOT_FOUND", "动态不存在或不能编辑。", 404);
+  const uploaded = await storeBuddyPostImages(authorId, extras.files);
+  let removedKeys: string[];
+  try {
+    removedKeys = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "buddy_posts" WHERE id = ${postId} AND "authorId" = ${authorId} FOR UPDATE`;
+      const post = await tx.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true, type: true, sharePayload: true } });
+      if (!post) throw new BuddyError("BUDDY_POST_NOT_FOUND", "动态不存在或不能编辑。", 404);
+      const result = await saveBuddyPostExtras(tx, authorId, postId, content, extras, uploaded);
+      if (!content && post.type === "original" && !post.sharePayload && !result.imageCount) throw new BuddyError("BUDDY_POST_EMPTY", "动态内容不能为空。");
+      await tx.buddyPost.update({ where: { id: postId }, data: { content: post.type === "repost" ? content || null : content, imageCount: result.imageCount } });
+      return result.removedKeys;
+    });
+  } catch (error) {
+    await deleteBuddyPostObjects(uploaded.map((image) => image.objectKey));
+    throw error;
+  }
+  await deleteBuddyPostObjects(removedKeys);
+  return { id: postId, content };
+}
+
 export async function listBuddyFeed(userId: string, input?: BuddyFeedFilters) {
   const limit = normalizeLimit(input?.limit);
   const scope = input?.scope === "following" ? "following" : "discover";
@@ -278,7 +315,7 @@ export async function listBuddyFeed(userId: string, input?: BuddyFeedFilters) {
 
   const posts = await prisma.buddyPost.findMany({
     where,
-    include: postDetailsInclude(userId),
+    select: postDetailsSelect(userId),
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     ...(input?.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
     take: limit + 1
@@ -369,6 +406,14 @@ async function listHotBuddyFeed(
             WHERE repost."createdAt" <= CAST(${rankingAtIso} AS timestamp)
               AND (repost."deletedAt" IS NULL OR repost."deletedAt" > CAST(${rankingAtIso} AS timestamp))
           )
+          + (
+            SELECT COUNT(*) FROM "buddy_post_comments" comment
+            INNER JOIN "users" commenter ON commenter.id = comment."authorId"
+            WHERE comment."postId" = p.id
+              AND comment."createdAt" <= CAST(${rankingAtIso} AS timestamp)
+              AND (comment."deletedAt" IS NULL OR comment."deletedAt" > CAST(${rankingAtIso} AS timestamp))
+              AND commenter.role = 'student' AND commenter.status = 'active'
+          )
         ) * POWER(
           0.5::double precision,
           GREATEST(
@@ -397,7 +442,7 @@ async function listHotBuddyFeed(
   const posts = postIds.length > 0
     ? await prisma.buddyPost.findMany({
         where: { AND: [where, { id: { in: postIds } }] },
-        include: postDetailsInclude(userId)
+        select: postDetailsSelect(userId)
       })
     : [];
   const postsById = new Map(posts.map((post) => [post.id, post]));
@@ -665,7 +710,7 @@ export async function listProfileBuddyPosts(
 
   const posts = await prisma.buddyPost.findMany({
     where,
-    include: postDetailsInclude(viewerId),
+    select: postDetailsSelect(viewerId),
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     ...(input?.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
     take: limit + 1
@@ -696,7 +741,7 @@ async function listProfileInteractionPosts(viewerId: string, targetId: string, l
         ...visiblePostWhere,
         authorId: targetId
       },
-      include: postDetailsInclude(viewerId),
+      select: postDetailsSelect(viewerId),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit
     }),
@@ -707,7 +752,7 @@ async function listProfileInteractionPosts(viewerId: string, targetId: string, l
         post: { is: visiblePostWhere }
       },
       include: {
-        post: { include: postDetailsInclude(viewerId) }
+        post: { select: postDetailsSelect(viewerId) }
       },
       orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
       take: limit
@@ -807,7 +852,10 @@ export async function repostBuddyPost(userId: string, originalPostId: string, co
         status: "active"
       }
     },
-    include: {
+    select: {
+      id: true,
+      authorId: true,
+      type: true,
       originalPost: { select: { deletedAt: true } }
     }
   });
@@ -816,48 +864,7 @@ export async function repostBuddyPost(userId: string, originalPostId: string, co
   }
 
   try {
-    const now = new Date();
-    return await prisma.$transaction(async (tx) => {
-      const existing = await tx.buddyPost.findUnique({
-        where: {
-          authorId_originalPostId: {
-            authorId: userId,
-            originalPostId: original.id
-          }
-        }
-      });
-
-      const repost = existing
-        ? await tx.buddyPost.update({
-            where: { id: existing.id },
-            data: {
-              content,
-              deletedAt: null,
-              createdAt: now
-            }
-          })
-        : await tx.buddyPost.create({
-            data: {
-              authorId: userId,
-              type: "repost",
-              content,
-              originalPostId: original.id
-            }
-          });
-
-      if (!existing || existing.deletedAt) {
-        if (original.authorId !== userId) {
-          await createUserEventNotification(tx, {
-            recipientId: original.authorId,
-            actorId: userId,
-            type: "buddy_post_reposted",
-            postId: repost.id,
-            dedupeKey: `buddy-repost:${repost.id}:${now.getTime()}`
-          });
-        }
-      }
-      return repost;
-    });
+    return await prisma.$transaction((tx) => saveBuddyRepost(tx, userId, original, content));
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       throw new BuddyError("BUDDY_POST_REPOST_ALREADY_EXISTS", "你已经转帖过这条动态。", 409);
@@ -884,17 +891,20 @@ export async function unrepostBuddyPost(userId: string, originalPostId: string) 
 export async function toBuddyPostDto(post: BuddyPostWithDetails, viewerId: string): Promise<BuddyPostDto> {
   const sourceState = getPostSourceState(post);
   const canInteract = !post.deletedAt && sourceState === "visible";
+  const sharePayload = normalizeBuddyShareInput(post.sharePayload);
 
   return {
     id: post.id,
     type: post.type,
     content: post.content || "",
+    ...serializeBuddyPostExtras(post),
     createdAt: post.createdAt,
     deletedAt: post.deletedAt,
-    sharePayload: normalizeBuddyShareInput(post.sharePayload),
-    shareType: post.shareType,
+    sharePayload,
+    shareType: sharePayload?.type || null,
     author: toPostUser(post.author),
     likeCount: post._count.likes,
+    commentCount: post._count.comments,
     repostCount: post._count.reposts,
     likedByMe: post.likes.some((like) => like.active),
     repostedByMe: post.reposts.length > 0,
@@ -914,7 +924,7 @@ async function toBuddyPostSourceDto(
   const fullSource = source.type === "repost" && depth > 0
     ? await prisma.buddyPost.findUnique({
         where: { id: source.id },
-        include: postDetailsInclude(viewerId)
+        select: postDetailsSelect(viewerId)
       })
     : null;
   const visibleSource = fullSource || source;
@@ -926,17 +936,20 @@ async function toBuddyPostSourceDto(
         ? "visible"
         : "deleted";
   const canInteract = !visibleSource.deletedAt && sourceState === "visible";
+  const sharePayload = normalizeBuddyShareInput(visibleSource.sharePayload);
 
   return {
     id: visibleSource.id,
     type: visibleSource.type,
     content: visibleSource.content || "",
+    ...serializeBuddyPostExtras(visibleSource),
     deletedAt: visibleSource.deletedAt,
-    sharePayload: normalizeBuddyShareInput(visibleSource.sharePayload),
-    shareType: visibleSource.shareType,
+    sharePayload,
+    shareType: sharePayload?.type || null,
     author: toPostUser(visibleSource.author),
     createdAt: visibleSource.createdAt,
     likeCount: visibleSource._count.likes,
+    commentCount: visibleSource._count.comments,
     repostCount: visibleSource._count.reposts,
     likedByMe: visibleSource.likes.some((like) => like.active),
     repostedByMe: visibleSource.reposts.length > 0,
@@ -1030,8 +1043,7 @@ function normalizePostContent(content: string) {
 }
 
 function assertPostContentAllowed(content: string) {
-  const linkPattern = /(?:https?:\/\/|www\.|\b[a-z0-9][a-z0-9-]*\.(?:com|cn|net|org|edu|gov|io|ai|app|dev|top|xyz|site|me|cc|tv)\b)/i;
-  if (linkPattern.test(content)) {
+  if (containsBuddyPostLink(content)) {
     throw new BuddyError("BUDDY_POST_LINK_NOT_ALLOWED", "发帖内容不能包含超链接。");
   }
 }
@@ -1040,45 +1052,30 @@ function normalizeLimit(limit?: number) {
   return Math.max(1, Math.min(limit || 20, 50));
 }
 
-function postDetailsInclude(userId: string) {
-  return {
-    author: {
-      include: {
-        studentProfile: {
-          select: postStudentProfileSelect
-        },
-        _count: { select: { attempts: true } }
-      }
-    },
-    originalPost: {
-      include: {
-        author: {
-          include: {
-            studentProfile: {
-              select: postStudentProfileSelect
-            },
-            _count: { select: { attempts: true } }
-          }
-        },
-        likes: { where: { userId }, select: { active: true, createdAt: true, updatedAt: true } },
-        reposts: { where: { authorId: userId, deletedAt: null }, select: { id: true } },
-        _count: {
-          select: {
-            likes: { where: { active: true } },
-            reposts: { where: { deletedAt: null } }
-          }
-        }
-      }
-    },
+function postDetailsSelect(userId: string) {
+  // The payload determines what can be rendered by this version, including when a
+  // shared database has share types introduced by a different feature branch.
+  const fields = {
+    id: true,
+    authorId: true,
+    type: true,
+    content: true,
+    ...buddyPostExtrasSelect,
+    createdAt: true,
+    deletedAt: true,
+    sharePayload: true,
+    author: { select: guestPostAuthorSelect },
     likes: { where: { userId }, select: { active: true, createdAt: true, updatedAt: true } },
     reposts: { where: { authorId: userId, deletedAt: null }, select: { id: true } },
     _count: {
       select: {
         likes: { where: { active: true } },
-        reposts: { where: { deletedAt: null } }
+        reposts: { where: { deletedAt: null } },
+        comments: { where: visibleBuddyCommentsWhere(userId) }
       }
     }
-  } satisfies Prisma.BuddyPostInclude;
+  } satisfies Prisma.BuddyPostSelect;
+  return { ...fields, originalPost: { select: fields } } satisfies Prisma.BuddyPostSelect;
 }
 
 function toPostUser(user: {

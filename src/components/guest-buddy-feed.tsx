@@ -3,6 +3,7 @@
 import { Heart, MoreHorizontal, Repeat2 } from "lucide-react";
 import { useState } from "react";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
+import { BuddyPostComments } from "@/components/buddy-post-comments";
 import { SocialAvatar, SocialPostBody, SocialPostFrame } from "@/components/social-post-card";
 import { SocialPostAuthorHeader } from "@/components/social-post-author-header";
 import { EmptyState } from "@/components/student-ui";
@@ -13,7 +14,7 @@ type GuestPost = GuestFeed["items"][number];
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Shanghai", hour12: false });
 const feedAction = "inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-sm font-medium text-slate-400 hover:bg-teal/5 hover:text-teal focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal";
 
-export function GuestBuddyFeed({ initial, authorId }: { initial: GuestFeed; authorId?: string }) {
+export function GuestBuddyFeed({ initial, authorId, defaultCommentsOpen, focusCommentId }: { initial: GuestFeed; authorId?: string; defaultCommentsOpen?: boolean; focusCommentId?: string }) {
   const [feed, setFeed] = useState(initial);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
@@ -53,9 +54,9 @@ export function GuestBuddyFeed({ initial, authorId }: { initial: GuestFeed; auth
           actionMenu={<GuestLoginButton className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100" label="更多操作" message="登录后可操作动态">
             <MoreHorizontal aria-hidden="true" size={20} />
           </GuestLoginButton>}
-          actions={<GuestPostActions post={post} />}
+          actions={<GuestPostActions post={post} defaultCommentsOpen={defaultCommentsOpen} focusCommentId={focusCommentId} />}
         >
-          <SocialPostBody content={post.content} sharePayload={post.sharePayload} />
+          <SocialPostBody content={post.content} sharePayload={post.sharePayload} images={post.images} mentions={post.mentions} />
           {post.type === "repost" && <div className="mt-3"><GuestPostSource post={post.originalPost} /></div>}
         </SocialPostFrame>
       ))}
@@ -71,10 +72,11 @@ function GuestPostAuthor({ post }: { post: GuestPost }) {
   return <SocialPostAuthorHeader author={post.author} dateLabel={dateFormat.format(new Date(post.createdAt))} />;
 }
 
-function GuestPostActions({ post }: { post: GuestPost }) {
+function GuestPostActions({ post, defaultCommentsOpen, focusCommentId }: { post: GuestPost; defaultCommentsOpen?: boolean; focusCommentId?: string }) {
   if (post.type === "repost" && !post.originalPost) return null;
-  return <div className="flex gap-3">
+  return <div className="flex flex-wrap gap-3">
     <GuestLoginButton className={feedAction} label={`点赞 ${post.likeCount}`} message="登录后可点赞"><Heart aria-hidden="true" size={16} />{post.likeCount}</GuestLoginButton>
+    <BuddyPostComments guest postId={post.id} initialCount={post.commentCount} defaultOpen={defaultCommentsOpen} focusCommentId={focusCommentId} />
     <GuestLoginButton className={feedAction} label={`转发 ${post.repostCount}`} message="登录后可转发"><Repeat2 aria-hidden="true" size={16} />{post.repostCount}</GuestLoginButton>
   </div>;
 }
@@ -89,7 +91,7 @@ function GuestPostSource({ post }: { post: GuestPost | null }) {
       <SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />
       <div className="min-w-0 flex-1">
         <GuestPostAuthor post={post} />
-        <SocialPostBody compact content={post.content} sharePayload={post.sharePayload} />
+        <SocialPostBody compact content={post.content} sharePayload={post.sharePayload} images={post.images} mentions={post.mentions} />
         {post.type === "repost" && <div className="mt-3 border-l-2 border-slate-200 pl-3"><GuestPostSource post={post.originalPost} /></div>}
         <div className="mt-3"><GuestPostActions post={post} /></div>
       </div>

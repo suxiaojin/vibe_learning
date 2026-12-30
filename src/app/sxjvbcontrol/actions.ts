@@ -1000,6 +1000,20 @@ export async function deleteShareCopyPhrase(formData: FormData) {
   redirect(shareCopySettingsPath(context));
 }
 
+export async function updateStudentBuddyPostPermissions(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const returnTo = getAdminStudentsReturnTo(formData);
+  await prisma.user.updateMany({ where: { id, role: "student" }, data: {
+    buddyPostImageAllowed: formData.get("allowImages") === "on",
+    buddyPostMentionAllowed: formData.get("allowMentions") === "on"
+  } });
+  revalidatePath(`/sxjvbcontrol/students/${id}`);
+  revalidatePath("/buddy-circle");
+  revalidatePath("/me");
+  redirect(appendAdminStudentsMessage(returnTo, "notice", "一起上岸发帖权限已保存"));
+}
+
 export async function toggleStudentAccountStatus(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") || "");

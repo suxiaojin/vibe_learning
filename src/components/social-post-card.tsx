@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { BuddyShareCardView } from "@/components/buddy-share-card";
 import { CollapsiblePostText } from "@/components/collapsible-post-text";
+import { BuddyPostImages } from "@/components/buddy-post-images";
+import type { BuddyPostImageDto, BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
 import { SocialPostAuthorHeader } from "@/components/social-post-author-header";
 import type { BuddyShareCard } from "@/lib/buddy-share-cards";
 import type { MedalLevel } from "@/lib/rewards";
@@ -27,10 +29,13 @@ export type SocialPostNode = {
   id: string;
   type: "original" | "repost";
   content: string;
+  images?: BuddyPostImageDto[];
+  mentions?: BuddyPostMentionDto[];
   createdAt: Date | string;
   sharePayload: BuddyShareCard | null;
   author: SocialPostAuthor;
   likeCount: number;
+  commentCount: number;
   repostCount: number;
   likedByMe: boolean;
   repostedByMe: boolean;
@@ -115,10 +120,11 @@ export function SocialPostCard({
       id={id}
     >
       {post.type === "original" ? (
-            <SocialPostBody content={post.content} sharePayload={post.sharePayload} />
+            <SocialPostBody content={post.content} sharePayload={post.sharePayload} images={post.images} mentions={post.mentions} />
           ) : (
             <div className="mt-4 min-w-0 space-y-3">
-              {post.content ? <CollapsiblePostText content={post.content} /> : null}
+              {post.content ? <CollapsiblePostText content={post.content} mentions={post.mentions} /> : null}
+              <BuddyPostImages images={post.images} />
               <SocialRepostSourceCard
                 getDateLabel={getDateLabel}
                 originalPost={post.originalPost}
@@ -176,7 +182,7 @@ export function SocialRepostSourceCard({
         <SocialAvatar href={`/students/${originalPost.author.id}`} size="sm" user={originalPost.author} />
         <div className="min-w-0 flex-1">
           <SocialPostAuthorHeader author={originalPost.author} dateLabel={getDateLabel(originalPost.createdAt)} />
-          <SocialPostBody compact content={originalPost.content} sharePayload={originalPost.sharePayload} />
+          <SocialPostBody compact content={originalPost.content} sharePayload={originalPost.sharePayload} images={originalPost.images} mentions={originalPost.mentions} />
           {originalPost.type === "repost" ? (
             <div className="mt-3 min-w-0 border-l-2 border-slate-200 pl-3">
               <SocialRepostSourceCard
@@ -198,19 +204,24 @@ export function SocialRepostSourceCard({
 export function SocialPostBody({
   compact = false,
   content,
+  images,
+  mentions,
   sharePayload
 }: {
   compact?: boolean;
   content: string;
+  images?: BuddyPostImageDto[];
+  mentions?: BuddyPostMentionDto[];
   sharePayload: BuddyShareCard | null;
 }) {
   return (
     <div className={cn(compact ? "mt-2" : "mt-4", "space-y-3")}>
       {content ? (
         <div className={!compact && sharePayload?.type === "ai_study_qa_card" ? "[&_p]:!text-base [&_p]:!font-semibold [&_p]:!leading-7 [&_p]:!text-ink sm:[&_p]:!text-[17px]" : undefined}>
-          <CollapsiblePostText compact={compact} content={content} />
+          <CollapsiblePostText compact={compact} content={content} mentions={mentions} />
         </div>
       ) : null}
+      <BuddyPostImages images={images} />
       <BuddyShareCardView card={sharePayload} compact={compact} />
     </div>
   );

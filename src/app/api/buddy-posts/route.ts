@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
-import { apiError, apiOk } from "@/lib/api-response";
+import { apiOk } from "@/lib/api-response";
+import { readBuddyPostRequest } from "@/lib/buddy-post-extras";
 import { createBuddyPost, listBuddyFeed } from "@/lib/buddy-posts";
 import { buddyApiError, getStudentApiUser } from "@/lib/student-api";
 
@@ -33,11 +34,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json().catch(() => null)) as { content?: string; share?: unknown } | null;
-    if (typeof body?.content !== "string") {
-      return apiError("Missing content.", 400, "BUDDY_POST_CONTENT_REQUIRED");
-    }
-    const post = await createBuddyPost(user.id, body.content, body.share);
+    const body = await readBuddyPostRequest(request);
+    const post = await createBuddyPost(user.id, body.content, body.share, body.extras);
     revalidatePath("/buddy-circle");
     revalidatePath("/me");
     return apiOk({ post });

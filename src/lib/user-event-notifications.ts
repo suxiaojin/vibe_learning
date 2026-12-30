@@ -9,6 +9,7 @@ type CreateUserEventNotificationInput = {
   type: UserEventNotificationType;
   requestId?: string | null;
   postId?: string | null;
+  commentId?: string | null;
   dedupeKey: string;
 };
 
@@ -35,6 +36,7 @@ export async function createUserEventNotification(
       type: input.type,
       requestId: input.requestId || null,
       postId: input.postId || null,
+      commentId: input.commentId || null,
       dedupeKey: input.dedupeKey
     }
   });
@@ -121,6 +123,9 @@ export function getUserEventNotificationTitle(type: UserEventNotificationType) {
     buddy_request_rejected: "搭子申请被拒绝",
     buddy_post_liked: "动态被点赞",
     buddy_post_reposted: "动态被转帖",
+    buddy_post_commented: "动态收到评论",
+    buddy_post_comment_liked: "评论被点赞",
+    buddy_post_mentioned: "动态中被 @",
     social_followed: "新增关注"
   };
   return titleByType[type];
@@ -137,6 +142,9 @@ export function getUserEventNotificationText(input: {
     buddy_request_rejected: `${actor} 拒绝成为你的搭子`,
     buddy_post_liked: `${actor} 点赞了你的动态`,
     buddy_post_reposted: `${actor} 转帖了你的动态`,
+    buddy_post_commented: `${actor} 评论了你的动态`,
+    buddy_post_comment_liked: `${actor} 点赞了你的评论`,
+    buddy_post_mentioned: `${actor} 在动态中提及了你`,
     social_followed: `${actor} 关注了你`
   };
   return textByType[input.type];

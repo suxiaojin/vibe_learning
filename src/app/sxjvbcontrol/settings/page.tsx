@@ -31,6 +31,7 @@ import { AdminStudentNavIcons } from "@/components/admin-student-nav-icons";
 import { AdminMajorCourseIcons } from "@/components/admin-major-course-icons";
 import { AdminStudentLearningTypography } from "@/components/admin-student-learning-typography";
 import { AdminSocialFollowRecommendations } from "@/components/admin-social-follow-recommendations";
+import { BuddyCommentsPanel } from "./buddy-comments-panel";
 import { requireAdmin } from "@/lib/auth";
 import { listDiamondRuleSettings } from "@/lib/diamond-rules";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,7 @@ import { cn } from "@/lib/utils";
 import parserVersionRegistry from "@/lib/question-pdf-parser-versions.json";
 import { parserVersionStatuses } from "@/lib/question-pdf-parser-versions";
 
-type SettingsTab = "login" | "homepage" | "admin" | "agreements" | "study-buddy" | "share-copy" | "diamonds" | "question-parser";
+type SettingsTab = "login" | "homepage" | "admin" | "agreements" | "study-buddy" | "buddy-comments" | "share-copy" | "diamonds" | "question-parser";
 
 const tabs: Array<{ key: SettingsTab; label: string }> = [
   { key: "login", label: "登录页配置" },
@@ -51,6 +52,7 @@ const tabs: Array<{ key: SettingsTab; label: string }> = [
   { key: "admin", label: "管理员配置" },
   { key: "agreements", label: "协议内容" },
   { key: "study-buddy", label: "学习搭子" },
+  { key: "buddy-comments", label: "动态评论管理" },
   { key: "share-copy", label: "分享文案" },
   { key: "diamonds", label: "钻石设置" },
   { key: "question-parser", label: "题库解析" }
@@ -184,6 +186,9 @@ export default async function AdminSettingsPage({
     notice?: string;
     error?: string;
     tab?: string;
+    q?: string;
+    status?: string;
+    page?: string;
     homeSection?: string;
     promptProfileId?: string;
     promptVersionId?: string;
@@ -282,6 +287,8 @@ export default async function AdminSettingsPage({
 
       {notice ? <div className="rounded border border-teal/20 bg-teal/10 p-3 text-sm font-semibold text-teal">{notice}</div> : null}
       {error ? <div className="rounded border border-red-100 bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</div> : null}
+
+      {activeTab === "buddy-comments" ? <BuddyCommentsPanel params={params ?? {}} /> : null}
 
       {activeTab === "login" ? <form action={updateSystemSettings} className="space-y-4">
         <input name="returnTab" type="hidden" value="login" />

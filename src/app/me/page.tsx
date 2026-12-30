@@ -10,6 +10,8 @@ import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { DiamondRechargeQrPreview } from "@/components/diamond-recharge-qr-preview";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { HomeProfileEditor } from "@/components/home-profile-editor";
+import { HomePostEditButton } from "@/components/home-post-edit-button";
+import type { BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 import { MeTabs, type MeTab } from "@/components/me-tabs";
 import { SaveLearningActivityImageButton } from "@/components/save-learning-activity-image-button";
 import { ShareToBuddyButton, type ShareCopySuggestion } from "@/components/share-to-buddy-button";
@@ -194,6 +196,8 @@ export default async function MePage({
         username: true,
         phoneNumber: true,
         email: true,
+        buddyPostImageAllowed: true,
+        buddyPostMentionAllowed: true,
         studentProfile: {
           select: {
             nickname: true,
@@ -296,6 +300,7 @@ export default async function MePage({
           homepage: homeProfile ? (
             <MyHomePagePanel
               posts={homePosts.items}
+              permissions={{ canPostImages: fullUser.buddyPostImageAllowed, canMentionUsers: fullUser.buddyPostMentionAllowed }}
               profile={homeProfile}
               profileStatus={query?.profile}
             />
@@ -593,10 +598,12 @@ function DiamondPanel({
 
 function MyHomePagePanel({
   posts,
+  permissions,
   profile,
   profileStatus
 }: {
   posts: ProfilePost[];
+  permissions: BuddyPostPermissions;
   profile: SocialProfile;
   profileStatus?: string;
 }) {
@@ -672,7 +679,7 @@ function MyHomePagePanel({
           {posts.length === 0 ? (
             <p className="px-5 py-12 text-center text-sm font-semibold text-slate-500">这里暂时还没有内容。</p>
           ) : (
-            posts.map((post) => <HomePostCard key={post.id} post={post} />)
+            posts.map((post) => <HomePostCard key={post.id} post={post} permissions={permissions} />)
           )}
         </div>
       </section>
@@ -698,23 +705,26 @@ function StatValue({ href, label, value }: { href?: string; label: string; value
   return <span className="inline-flex min-h-11 items-center font-semibold text-slate-500">{content}</span>;
 }
 
-function HomePostCard({ post }: { post: ProfilePost }) {
+function HomePostCard({ post, permissions }: { post: ProfilePost; permissions: BuddyPostPermissions }) {
   const deleteFormId = `home-post-delete-${post.id}`;
 
   return (
     <SocialPostCard
       actionMenu={post.canDelete ? (
-        <form id={deleteFormId} action={deleteHomePost}>
-          <input name="postId" type="hidden" value={post.id} />
-          <ConfirmSubmitButton
-            aria-label="删除帖子"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-coral/10 hover:text-coral"
-            form={deleteFormId}
-            message="确认删除这条帖子？删除后不可恢复。"
-          >
-            <Trash2 size={17} />
-          </ConfirmSubmitButton>
-        </form>
+        <div className="flex shrink-0 items-center gap-1">
+          <HomePostEditButton postId={post.id} initialContent={post.content} initialImages={post.images} initialMentions={post.mentions} permissions={permissions} />
+          <form id={deleteFormId} action={deleteHomePost}>
+            <input name="postId" type="hidden" value={post.id} />
+            <ConfirmSubmitButton
+              aria-label="删除帖子"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-coral/10 hover:text-coral"
+              form={deleteFormId}
+              message="确认删除这条帖子？删除后不可恢复。"
+            >
+              <Trash2 size={17} />
+            </ConfirmSubmitButton>
+          </form>
+        </div>
       ) : null}
       embedded
       getDateLabel={formatDateTime}
@@ -731,6 +741,7 @@ function HomePostActions({ post }: { post: SocialPostNode }) {
       canLike={post.canLike}
       canRepost={post.canRepost}
       initialLikeCount={post.likeCount}
+      initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}
       initialRepostCount={post.repostCount}
       initialReposted={post.repostedByMe}

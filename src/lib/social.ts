@@ -156,7 +156,7 @@ export async function followUser(followerId: string, followingId: string) {
   }
 
   const target = await prisma.user.findFirst({
-    where: { id: followingId, role: "student", status: "active" },
+    where: { id: followingId, role: "student", status: "active", blockedUsers: { none: { blockedId: followerId } }, blockedBy: { none: { blockerId: followerId } } },
     select: { id: true }
   });
   if (!target) {
@@ -171,12 +171,25 @@ export async function followUser(followerId: string, followingId: string) {
           followingId
         }
       });
-      await createUserEventNotification(tx, {
-        recipientId: followingId,
-        actorId: followerId,
-        type: "social_followed",
-        dedupeKey: `social-follow:${follow.id}`
+      const history = await tx.socialFollowNotificationHistory.createMany({
+        data: { followerId, followingId },
+        skipDuplicates: true
       });
+      if (history.count) {
+        // Also recognize notices created by the previous version during a rolling update.
+        const previousNotice = await tx.userEventNotification.findFirst({
+          where: { recipientId: followingId, actorId: followerId, type: "social_followed" },
+          select: { id: true }
+        });
+        if (!previousNotice) {
+          await createUserEventNotification(tx, {
+            recipientId: followingId,
+            actorId: followerId,
+            type: "social_followed",
+            dedupeKey: `social-follow:${followerId}:${followingId}:first`
+          });
+        }
+      }
       return follow;
     });
   } catch (error) {

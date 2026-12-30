@@ -3,10 +3,12 @@
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { findBuddyPostMentionTokens, type BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
 
 export function CollapsiblePostText({
   compact = false,
   content,
+  mentions = [],
   expandText,
   expandIcon = "down",
   collapseText,
@@ -14,6 +16,7 @@ export function CollapsiblePostText({
 }: {
   compact?: boolean;
   content: string;
+  mentions?: BuddyPostMentionDto[];
   expandText?: string;
   expandIcon?: "down" | "right";
   collapseText?: string;
@@ -82,7 +85,7 @@ export function CollapsiblePostText({
         id={paragraphId}
         ref={paragraphRef}
       >
-        {content}
+        <BuddyPostText content={content} mentions={mentions} />
       </p>
       {hasOverflow ? (
         <button
@@ -98,4 +101,18 @@ export function CollapsiblePostText({
       ) : null}
     </div>
   );
+}
+
+export function BuddyPostText({ content, mentions = [] }: { content: string; mentions?: BuddyPostMentionDto[] }) {
+  const parts = [];
+  let end = 0;
+  for (const token of findBuddyPostMentionTokens(content)) {
+    const mention = mentions.find((item) => item.username === token.username);
+    if (!mention) continue;
+    parts.push(content.slice(end, token.start));
+    parts.push(<a key={`${token.start}-${mention.recipientId}`} className="font-semibold text-teal hover:underline" href={`/students/${mention.recipientId}`} title={`@${mention.username}`}>@{mention.nickname}</a>);
+    end = token.end;
+  }
+  parts.push(content.slice(end));
+  return <>{parts}</>;
 }

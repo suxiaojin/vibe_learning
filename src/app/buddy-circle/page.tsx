@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { BuddyErrorNotice } from "@/components/buddy-error-notice";
 import { BuddyFeedLoadMore } from "@/components/buddy-feed-load-more";
 import { BuddyPostComposer } from "@/components/buddy-post-composer";
+import { getBuddyPostPermissions } from "@/lib/buddy-post-extras";
 import { BuddyFeedFilters } from "@/components/buddy-feed-filters";
 import { GuestBuddyFeed } from "@/components/guest-buddy-feed";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
@@ -111,6 +112,7 @@ export default async function BuddyCirclePage({
   const params = { ...query, province, studySystem, majorId };
   const feed = await listBuddyFeed(user.id, { majorId: majorId || undefined, province: province || undefined, scope, sort, studySystem: studySystem || undefined, limit: 20 });
   const returnTo = buildCircleHref(params);
+  const postPermissions = await getBuddyPostPermissions(user.id);
 
   return (
     <StudentPageShell active="buddy-circle" hideBuddyCircleUnread={scope === "discover"} maxWidthClassName="max-w-[1520px]">
@@ -124,7 +126,7 @@ export default async function BuddyCirclePage({
       <BuddyCircleLayout
         header={<FeedHeader followingUnreadCount={followingUnreadCount} params={params} scope={scope} sort={sort} />}
         notice={params?.error ? <BuddyErrorNotice code={params.error} message={errorText[params.error] || errorText.UNKNOWN} /> : null}
-        composer={<BuddyPostComposer />}
+        composer={<BuddyPostComposer permissions={postPermissions} />}
         filters={<BuddyFeedFilters key={`${params?.province || ""}:${params?.studySystem || ""}:${params?.majorId || ""}:${scope}:${sort}`} majors={majors} params={params} regions={regions.map(({ id, province, studySystem }) => ({ id, province, studySystem }))} scope={scope} sort={sort} />}
         recommendations={<RecommendedFollowPanel returnTo={returnTo} users={recommendedFollows.items} />}
       >

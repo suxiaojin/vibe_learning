@@ -165,6 +165,7 @@ function renderPostActions(post: SocialPostNode) {
       canLike={post.canLike}
       canRepost={post.canRepost}
       initialLikeCount={post.likeCount}
+      initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}
       initialRepostCount={post.repostCount}
       initialReposted={post.repostedByMe}
