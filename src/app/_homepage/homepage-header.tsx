@@ -3,10 +3,12 @@
 import { BookOpenCheck, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useStudentTheme } from "@/components/student-theme-scope";
 import { indexImageUrl, indexNavItems as navigation, indexThemeColor, type IndexConfig } from "@/lib/index-homepage-config";
 import styles from "./homepage.module.css";
 
 export function HomepageHeader({ config, onHomepage = true, account = null }: { config: IndexConfig["header"]; onHomepage?: boolean; account?: { image: string; name: string } | null }) {
+  const { config: themeConfig } = useStudentTheme();
   const headerRef = useRef<HTMLElement>(null);
   const [activeId, setActiveId] = useState<string>(onHomepage ? navigation[0].id : "policies");
   const [hidden, setHidden] = useState(false);
@@ -81,7 +83,7 @@ export function HomepageHeader({ config, onHomepage = true, account = null }: { 
   return (
     <>
     {hidden ? <div className={styles.headerReveal} aria-hidden="true" onPointerEnter={() => setHidden(false)} /> : null}
-    <header className={styles.header} ref={headerRef} data-hidden={hidden} data-light-theme={config.theme === "default"} style={{ backgroundColor: indexThemeColor(config.theme) }} onPointerEnter={() => setHidden(false)} onFocusCapture={() => setHidden(false)}>
+    <header className={styles.header} ref={headerRef} data-hidden={hidden} data-light-theme={!themeConfig && config.theme === "default"} style={{ backgroundColor: themeConfig ? "var(--theme-brand)" : indexThemeColor(config.theme) }} onPointerEnter={() => setHidden(false)} onFocusCapture={() => setHidden(false)}>
       <div className={`${styles.container} ${styles.headerInner}`}>
         <div className={styles.brand}>
           {config.logo ? <img className={styles.headerLogo} src={indexImageUrl(config.logo)} alt="" width={26} height={26} /> : <BookOpenCheck aria-hidden="true" size={23} />}

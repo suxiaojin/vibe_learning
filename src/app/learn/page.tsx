@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { LearningPath } from "@/components/learning-path";
 import { StudentPageShell } from "@/components/student-page-shell";
+import { StudentThemeGreeting } from "@/components/student-theme-scope";
 import { getCurrentUser } from "@/lib/auth";
 import { readCoursePreview, withCoursePreview } from "@/lib/course-preview";
 import { getGuestLearningPath } from "@/lib/guest-learning";
@@ -89,6 +90,7 @@ export default async function LearnPage({
     <LearningPath course={coursePath} guestMode={Boolean(guestPath)} preview={preview} initialPointId={requestedPointId} path={learningPath} themeKey={settings.learningPathTheme} />
   ) : (
     <div className="mx-auto max-w-2xl pb-24">
+      <StudentThemeGreeting />
       <div className="panel text-slate-600">{isHenanMath ? text.henanMathEmpty : text.empty}</div>
     </div>
   );

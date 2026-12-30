@@ -1,9 +1,10 @@
-import { ShieldOff, UserCheck, UserMinus, UserPlus, UsersRound } from "lucide-react";
+import { ChevronRight, ShieldOff, UserCheck, UserMinus, UserPlus, UsersRound } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SocialAvatar } from "@/components/social-post-card";
-import { StudentSidebar } from "@/components/student-sidebar";
+import { StudentPageShell } from "@/components/student-page-shell";
+import { StudentThemePreferenceSettings } from "@/components/student-theme-scope";
 import { requireUser } from "@/lib/auth";
 import {
   followUser,
@@ -19,6 +20,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 type SettingsTab = "followers" | "following" | "blocked-users";
+
+const settingsSections = [
+  { key: "users", label: "用户管理" },
+  { key: "theme", label: "主题管理" }
+] as const;
 
 type ManagedUser = {
   id: string;
@@ -55,36 +61,47 @@ export default async function SettingsPage({
   }
 
   const query = await searchParams;
+  const activeSection = query?.tab === "theme" ? settingsSections[1] : settingsSections[0];
   const activeTab = getSettingsTab(query?.tab);
   const managedUsers: ManagedUser[] =
-    activeTab === "followers"
-      ? (await listFollowers(user.id)).items
-      : activeTab === "following"
-        ? (await listFollowing(user.id)).items
-        : (await listBlockedUsers(user.id)).items;
+    activeSection.key === "theme"
+      ? []
+      : activeTab === "followers"
+        ? (await listFollowers(user.id)).items
+        : activeTab === "following"
+          ? (await listFollowing(user.id)).items
+          : (await listBlockedUsers(user.id)).items;
 
   return (
-    <main className="min-h-dvh bg-mist lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <StudentSidebar active="settings" />
+    <StudentPageShell active="settings" maxWidthClassName="max-w-6xl">
+      <nav aria-label="面包屑" className="mb-5 flex items-center gap-2 text-sm text-slate-600">
+        <Link className="hover:text-ink" href="/learn">首页</Link>
+        <ChevronRight aria-hidden="true" size={14} />
+        <span>设置</span>
+      </nav>
 
-      <section className="min-w-0 px-5 py-7 lg:px-8">
-        <div className="mx-auto max-w-7xl">
-          <nav className="mb-5 text-sm font-semibold text-slate-500" aria-label="面包屑">
-            <Link className="hover:text-teal" href="/learn">首页</Link>
-            <span className="mx-2 text-slate-300">/</span>
-            <span className="text-slate-700">用户管理</span>
-          </nav>
+      <div className="grid items-start gap-5 md:grid-cols-[200px_minmax(0,1fr)]">
+        <nav aria-label="设置栏目" className="grid grid-cols-2 bg-white md:grid-cols-1 md:py-2">
+          {settingsSections.map((section) => (
+            <Link
+              key={section.key}
+              aria-current={activeSection.key === section.key ? "page" : undefined}
+              className={cn(
+                "flex min-h-14 items-center justify-center border-b-2 px-5 py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal md:border-b-0 md:border-l-4",
+                activeSection.key === section.key ? "border-teal bg-teal/5 font-semibold text-ink" : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-ink"
+              )}
+              href={section.key === "theme" ? "/settings?tab=theme" : `/settings?tab=${activeTab}`}
+            >
+              {section.label}
+            </Link>
+          ))}
+        </nav>
 
-          <section className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
-            <header className="border-b border-slate-200 px-6 pt-6">
-              <div className="flex items-center gap-3">
-                <span className="grid size-11 place-items-center rounded-lg bg-teal/10 text-teal" aria-hidden="true">
-                  <UsersRound size={22} />
-                </span>
-                <h1 className="text-2xl font-semibold text-ink">用户管理</h1>
-              </div>
-
-              <nav className="mt-6 flex items-center gap-7 overflow-x-auto" aria-label="用户管理分类">
+        <section aria-labelledby="settings-content-heading" className="min-h-[480px] min-w-0 rounded-md bg-white px-5 py-5 sm:px-8">
+          <h1 id="settings-content-heading" className="mb-4 border-b border-slate-100 pb-4 text-sm font-medium text-slate-700">{activeSection.label}</h1>
+          {activeSection.key === "theme" ? <StudentThemePreferenceSettings /> : (
+            <>
+              <nav className="flex items-center gap-7 overflow-x-auto border-b border-slate-100" aria-label="用户管理分类">
                 {settingsTabs.map((tab) => {
                   const active = activeTab === tab.key;
                   return (
@@ -104,42 +121,41 @@ export default async function SettingsPage({
                   );
                 })}
               </nav>
-            </header>
-
-            <section className="min-h-[420px]" aria-label={settingsTabs.find((tab) => tab.key === activeTab)?.label}>
-              {managedUsers.length === 0 ? (
-                <div className="grid min-h-[420px] place-items-center px-6 py-12 text-center">
-                  <div>
-                    <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-slate-100 text-slate-300" aria-hidden="true">
-                      <UsersRound size={28} />
-                    </span>
-                    <p className="mt-4 text-sm font-semibold text-slate-500">{emptyStateText[activeTab]}</p>
+              <section className="min-h-[360px]" aria-label={settingsTabs.find((tab) => tab.key === activeTab)?.label}>
+                {managedUsers.length === 0 ? (
+                  <div className="grid min-h-[360px] place-items-center px-6 py-12 text-center">
+                    <div>
+                      <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-slate-100 text-slate-300" aria-hidden="true">
+                        <UsersRound size={28} />
+                      </span>
+                      <p className="mt-4 text-sm font-semibold text-slate-500">{emptyStateText[activeTab]}</p>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {managedUsers.map((managedUser) => (
-                    <article key={managedUser.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <SocialAvatar href={`/students/${managedUser.id}`} user={managedUser} />
-                        <Link className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40" href={`/students/${managedUser.id}`}>
-                          <span className="block truncate text-sm font-semibold text-ink">{managedUser.nickname}</span>
-                          <span className="mt-1 block truncate text-xs font-semibold text-slate-500">
-                            {[managedUser.province, managedUser.studySystem, managedUser.majorName].filter(Boolean).join(" · ") || `@${managedUser.username}`}
-                          </span>
-                        </Link>
-                      </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {managedUsers.map((managedUser) => (
+                      <article key={managedUser.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <SocialAvatar href={`/students/${managedUser.id}`} user={managedUser} />
+                          <Link className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/40" href={`/students/${managedUser.id}`}>
+                            <span className="block truncate text-sm font-semibold text-ink">{managedUser.nickname}</span>
+                            <span className="mt-1 block truncate text-xs font-semibold text-slate-500">
+                              {[managedUser.province, managedUser.studySystem, managedUser.majorName].filter(Boolean).join(" · ") || `@${managedUser.username}`}
+                            </span>
+                          </Link>
+                        </div>
 
-                      <ManagedUserAction activeTab={activeTab} user={managedUser} />
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          </section>
-        </div>
-      </section>
-    </main>
+                        <ManagedUserAction activeTab={activeTab} user={managedUser} />
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </section>
+      </div>
+    </StudentPageShell>
   );
 }
 

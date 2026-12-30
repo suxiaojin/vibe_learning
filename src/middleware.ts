@@ -33,6 +33,8 @@ function isPublicAsset(pathname: string) {
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/uploads/") ||
     pathname.startsWith("/api/homepage/images/") ||
+    pathname.startsWith("/api/student-theme/assets/") ||
+    pathname.startsWith("/api/student-nav-icons/") ||
     pathname === "/favicon.ico" ||
     publicAssetPattern.test(pathname)
   );

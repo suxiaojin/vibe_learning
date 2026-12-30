@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StudentSidebar } from "@/components/student-sidebar";
+import { StudentThemeDecoration } from "@/components/student-theme-scope";
 import { cn } from "@/lib/utils";
 
 type StudentNavKey = "learn" | "course-center" | "study-buddy" | "buddy-circle" | "me" | "notifications" | "settings" | "help";
@@ -29,7 +30,8 @@ export function StudentPageShell({
         hideChangelogUnread={hideChangelogUnread}
       />
 
-      <section className={cn("min-w-0 px-5 lg:px-8 xl:px-10", footer ? "flex flex-1 flex-col pb-3 pt-8" : "py-8", contentClassName)}>
+      <section className={cn("student-theme-content min-w-0 px-5 lg:px-8 xl:px-10", footer ? "flex flex-1 flex-col pb-3 pt-8" : "py-8", contentClassName)}>
+        <StudentThemeDecoration />
         <div className={cn("mx-auto w-full", maxWidthClassName)}>{children}</div>
         {footer ? <footer className="mt-auto pt-6">{footer}</footer> : null}
       </section>

@@ -6,6 +6,7 @@ import { ArrowLeft, BookOpenText, Check, ChevronDown, Lock, Sparkles } from "luc
 import { cn } from "@/lib/utils";
 import { getLearningPathTheme, getLearningPathThemeStyle } from "@/lib/learning-path-theme";
 import { withCoursePreview } from "@/lib/course-preview";
+import { StudentThemeGreeting, useStudentTheme } from "@/components/student-theme-scope";
 
 type PathPoint = {
   id: string;
@@ -52,6 +53,7 @@ const text = {
 
 export function LearningPath({ course, initialPointId, guestMode = false, preview, path, themeKey }: LearningPathProps) {
   const theme = getLearningPathTheme(themeKey);
+  const themed = Boolean(useStudentTheme().config);
   const firstActivePoint = useMemo(
     () =>
       path.points.find((point) => point.id === initialPointId && point.status !== "locked") ||
@@ -74,13 +76,15 @@ export function LearningPath({ course, initialPointId, guestMode = false, previe
     }
 
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(`point-${firstActivePoint.id}`)?.scrollIntoView({
-        block: "center"
-      });
+      const element = document.getElementById(`point-${firstActivePoint.id}`);
+      if (!element) return;
+      const bounds = element.getBoundingClientRect();
+      if (themed && bounds.top >= 160 && bounds.bottom <= window.innerHeight) return;
+      element.scrollIntoView({ block: "center" });
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [firstActivePoint?.id]);
+  }, [firstActivePoint?.id, themed]);
 
   useEffect(() => {
     function updateActivePoint() {
@@ -111,9 +115,10 @@ export function LearningPath({ course, initialPointId, guestMode = false, previe
   }, [activePointId, path.points]);
 
   return (
-    <div className="mx-auto max-w-2xl" style={{ ...getLearningPathThemeStyle(theme.key), paddingBottom: "max(6rem, calc(100vh - 20rem))" }}>
+    <div className="mx-auto max-w-2xl student-theme-challenge" style={{ ...getLearningPathThemeStyle(theme.key), paddingBottom: "max(6rem, calc(100vh - 20rem))" }}>
+      <StudentThemeGreeting />
       <section className="sticky top-0 z-30 -mx-5 bg-mist/95 px-5 pb-4 pt-6 backdrop-blur">
-        <div className="rounded-panel border-b-8 border-[var(--challenge-strong)] bg-[var(--challenge-primary)] p-4 text-white shadow-card">
+        <div className="student-theme-challenge-header rounded-panel border-b-8 border-[var(--challenge-strong)] bg-[var(--challenge-primary)] p-4 text-white shadow-card">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <Link className={cn("mb-1 inline-flex max-w-full items-center gap-2 text-sm font-semibold hover:text-white", theme.key === "default" ? "text-white/85" : "text-white")} href={withCoursePreview(`/learn/stages?course=${course.courseType}`, preview)}>

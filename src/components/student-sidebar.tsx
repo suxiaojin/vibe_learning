@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Bell, BookMarked, Gem, GraduationCap, HelpCircle, Home, MoreHorizontal, Settings, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { Bell, BookMarked, Gem, GraduationCap, MoreHorizontal, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
 import { StudentSidebarAvatar } from "@/components/student-sidebar-avatar";
+import { StudentMoreMenu } from "@/components/student-more-menu";
+import { StudentThemeNavIcon } from "@/components/student-theme-media";
+import { getStudentNavIconUrl, type StudentNavIconKey } from "@/lib/student-nav-icons";
 import { getCurrentUser } from "@/lib/auth";
 import { getGuestPlanSelection, recordGuestDailyVisit } from "@/lib/guest-learning";
 import { trialSelectionHref } from "@/lib/trial-course-selection";
@@ -24,8 +27,6 @@ const text = {
   buddyCircle: "一起上岸",
   profile: "\u4e2a\u4eba\u6863\u6848",
   more: "\u66f4\u591a",
-  moreTitle: "\u66f4\u591a\u529f\u80fd",
-  moreHint: "\u901a\u77e5\u3001\u8bbe\u7f6e\u548c\u5e2e\u52a9\u4e2d\u5fc3",
   notifications: "\u901a\u77e5",
   settings: "\u8bbe\u7f6e",
   help: "\u5e2e\u52a9\u4e2d\u5fc3",
@@ -57,7 +58,7 @@ export async function StudentSidebar({
   ]);
 
   return (
-    <aside className="border-slate-200/80 bg-white lg:border-r">
+    <aside className="relative z-40 border-slate-200/80 bg-white lg:border-r">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 lg:hidden">
         <nav className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-medium" aria-label="学生导航">
           {([["learn", text.learn], ["course-center", text.courseCenter], ["study-buddy", text.studyBuddy], ["buddy-circle", text.buddyCircle], ["me", text.profile]] as const).map(([key, label]) => (
@@ -79,7 +80,7 @@ export async function StudentSidebar({
       </div>
       <div className="sticky top-0 hidden min-h-dvh flex-col px-5 py-6 lg:flex">
         <div className="mb-8 px-2">
-          <p className="text-[28px] font-bold leading-tight text-teal">Vibe Learning</p>
+          <p className="student-theme-wordmark text-[28px] font-bold leading-tight text-teal">Vibe Learning</p>
         </div>
         <nav className="space-y-2.5">
           <StudentNavItem active={active === "learn"} href="/learn" icon={<StudentNavIcon fallback={<GraduationCap size={22} />} iconKey="learn" storageKey={navIcons.studentNavIconLearnKey} />} label={text.learn} />
@@ -87,7 +88,7 @@ export async function StudentSidebar({
           <StudentNavItem active={active === "study-buddy"} href="/study-buddy" icon={<StudentNavIcon fallback={<Sparkles size={22} />} iconKey="study-buddy" storageKey={navIcons.studentNavIconStudyBuddyKey} />} label={text.studyBuddy} />
           <StudentNavItem active={active === "buddy-circle"} href="/buddy-circle" icon={<StudentNavIcon fallback={<UsersRound size={22} />} iconKey="buddy-circle" storageKey={navIcons.studentNavIconBuddyCircleKey} />} label={text.buddyCircle} unread={hasUnreadDiscoveryPosts && !hideBuddyCircleUnread} />
           <StudentNavItem active={active === "me"} href="/me" icon={<StudentNavIcon fallback={<UserRound size={22} />} iconKey="profile" storageKey={navIcons.studentNavIconProfileKey} />} label={text.profile} />
-          <MoreMenu
+          <StudentMoreMenu
             active={active === "notifications" || active === "settings" || active === "help"}
             guest={!user}
             icon={<StudentNavIcon fallback={<MoreHorizontal size={20} />} iconKey="more" storageKey={navIcons.studentNavIconMoreKey} />}
@@ -106,21 +107,10 @@ function StudentNavIcon({
   storageKey
 }: {
   fallback: ReactNode;
-  iconKey: string;
+  iconKey: StudentNavIconKey;
   storageKey: string;
 }) {
-  if (!storageKey) return fallback;
-
-  return (
-    <img
-      alt=""
-      aria-hidden="true"
-      className="size-6 object-contain"
-      height={24}
-      src={`/api/student-nav-icons/${iconKey}?v=${encodeURIComponent(storageKey)}`}
-      width={24}
-    />
-  );
+  return <StudentThemeNavIcon iconKey={iconKey} originalUrl={getStudentNavIconUrl(iconKey, storageKey)} fallback={fallback} />;
 }
 
 async function getGuestSidebarAccount() {
@@ -196,51 +186,5 @@ function StudentNavItem({
       </span>
       {label}
     </Link>
-  );
-}
-
-function MoreMenu({ active, guest, icon, unreadChangelog }: { active: boolean; guest: boolean; icon: ReactNode; unreadChangelog: boolean }) {
-  return (
-    <div className="group relative">
-      <button
-        aria-label={unreadChangelog ? "更多，有未读更新日志" : undefined}
-        className={cn(
-          "flex min-h-[52px] w-full items-center gap-3 rounded-2xl border px-4 text-left text-base font-semibold transition group-hover:bg-slate-100",
-          active ? "border-teal/30 bg-teal/10 text-teal shadow-[0_10px_26px_rgba(31,157,138,0.10)]" : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-ink"
-        )}
-        type="button"
-      >
-        <span className="relative grid size-7 place-items-center">
-          {icon}
-          {unreadChangelog ? <span aria-hidden="true" className="absolute right-0 top-0 size-2 rounded-full bg-coral ring-2 ring-white" /> : null}
-        </span>
-        {text.more}
-      </button>
-
-      <div className="invisible absolute bottom-0 left-full z-40 w-56 translate-x-2 pl-2 opacity-0 transition duration-150 group-hover:visible group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-x-0 group-focus-within:opacity-100">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white py-2 shadow-[0_8px_28px_rgba(15,23,42,0.16)]">
-          {!guest && <><div className="border-b border-slate-200 px-5 py-3">
-            <p className="text-sm font-semibold text-slate-700">{text.moreTitle}</p>
-            <p className="mt-1 text-xs font-medium text-slate-400">{text.moreHint}</p>
-          </div>
-          <Link className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-600 hover:bg-slate-50" href="/notifications">
-            <Bell size={18} />
-            {text.notifications}
-          </Link>
-          <Link className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/settings?tab=blocked-users">
-            <Settings size={18} />
-            {text.settings}
-          </Link></>}
-          <Link className="flex w-full items-center justify-between px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/help">
-            <span className="flex items-center gap-3"><HelpCircle size={18} />{text.help}</span>
-            {unreadChangelog ? <span aria-label="有未读更新日志" className="size-2 shrink-0 rounded-full bg-coral" /> : null}
-          </Link>
-          {!guest && <Link className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm font-semibold text-slate-500 hover:bg-slate-50" href="/index" prefetch={false}>
-            <Home size={18} />
-            {text.homepage}
-          </Link>}
-        </div>
-      </div>
-    </div>
   );
 }

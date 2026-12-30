@@ -62,7 +62,7 @@ export default async function StagesPage({
 
   return (
     <StudentPageShell active="learn" maxWidthClassName="max-w-3xl">
-      <div style={getLearningPathThemeStyle(settings.learningPathTheme)}>
+      <div className="student-theme-challenge" style={getLearningPathThemeStyle(settings.learningPathTheme)}>
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[var(--challenge-accent)]" href={withCoursePreview(group ? `/learn?course=${group.key}` : "/learn", preview)}>
           <ArrowLeft size={22} />
           {text.back}

@@ -6,12 +6,12 @@ const config: Config = {
     extend: {
       colors: {
         ink: "#18202f",
-        mist: "#f4f7fb",
+        mist: "rgb(var(--student-mist-rgb, 244 247 251) / <alpha-value>)",
         coral: "#ff6b5f",
-        teal: "#1f9d8a",
+        teal: "rgb(var(--student-brand-rgb, 31 157 138) / <alpha-value>)",
         honey: "#ffc857",
         surface: {
-          DEFAULT: "#ffffff",
+          DEFAULT: "rgb(var(--student-surface-rgb, 255 255 255) / <alpha-value>)",
           muted: "#f8fafc",
           subtle: "#eef4f8"
         },

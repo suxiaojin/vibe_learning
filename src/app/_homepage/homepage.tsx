@@ -14,6 +14,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { PublicStudyOpenButton } from "@/components/ai-study/public-study-open";
+import { StudentThemePublicBanner } from "@/components/student-theme-scope";
 import { getCurrentUser } from "@/lib/auth";
 import { getIndexConfig, listIndexBuddyProjects, listIndexCommunityMembers, listIndexCourseRegions } from "@/lib/index-homepage";
 import { getIndexFeaturedPaperIds, indexImageUrl, indexMaterialSlots, indexThemeColor, type IndexConfig, type IndexImage } from "@/lib/index-homepage-config";
@@ -127,6 +128,7 @@ export async function Homepage() {
 
       <main id="homepage-content" aria-label="Vibe Learning 备考首页">
         <h1 className="sr-only">Vibe Learning 专转本与专升本备考</h1>
+        <StudentThemePublicBanner />
         <HomepageCarousel slides={slideshowImages(config.hero.images)} intervalMs={config.hero.seconds * 1000} />
 
         <section id="course-practice" className={styles.section} aria-labelledby="course-practice-title">

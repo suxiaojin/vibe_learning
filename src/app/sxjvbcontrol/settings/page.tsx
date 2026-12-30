@@ -31,6 +31,10 @@ import { AdminStudentNavIcons } from "@/components/admin-student-nav-icons";
 import { AdminMajorCourseIcons } from "@/components/admin-major-course-icons";
 import { AdminStudentLearningTypography } from "@/components/admin-student-learning-typography";
 import { AdminSocialFollowRecommendations } from "@/components/admin-social-follow-recommendations";
+import { AdminStudentThemeManager } from "@/components/admin-student-theme-manager";
+import { getStudentNavIconUrls } from "@/lib/student-nav-icons";
+import { listStudentThemes } from "@/lib/student-theme-server";
+import { getLearningPathTheme } from "@/lib/learning-path-theme";
 import { BuddyCommentsPanel } from "./buddy-comments-panel";
 import { requireAdmin } from "@/lib/auth";
 import { listDiamondRuleSettings } from "@/lib/diamond-rules";
@@ -44,7 +48,7 @@ import { cn } from "@/lib/utils";
 import parserVersionRegistry from "@/lib/question-pdf-parser-versions.json";
 import { parserVersionStatuses } from "@/lib/question-pdf-parser-versions";
 
-type SettingsTab = "login" | "homepage" | "admin" | "agreements" | "study-buddy" | "buddy-comments" | "share-copy" | "diamonds" | "question-parser";
+type SettingsTab = "login" | "homepage" | "admin" | "agreements" | "study-buddy" | "buddy-comments" | "share-copy" | "diamonds" | "question-parser" | "themes";
 
 const tabs: Array<{ key: SettingsTab; label: string }> = [
   { key: "login", label: "登录页配置" },
@@ -55,7 +59,8 @@ const tabs: Array<{ key: SettingsTab; label: string }> = [
   { key: "buddy-comments", label: "动态评论管理" },
   { key: "share-copy", label: "分享文案" },
   { key: "diamonds", label: "钻石设置" },
-  { key: "question-parser", label: "题库解析" }
+  { key: "question-parser", label: "题库解析" },
+  { key: "themes", label: "主题管理" }
 ];
 
 const noticeText: Record<string, string> = {
@@ -209,6 +214,7 @@ export default async function AdminSettingsPage({
     redirect(`/sxjvbcontrol/prompt-settings${query.size ? `?${query.toString()}` : ""}`);
   }
   const activeTab = resolveTab(params?.tab);
+  const studentThemes = activeTab === "themes" ? await listStudentThemes() : null;
   const parserVersions = activeTab === "question-parser" ? await parserVersionStatuses() : [];
   const homepageConfig = activeTab === "homepage"
     ? await Promise.all([getIndexConfig(), listIndexCourseRegions(), getHomepagePastExamCatalog(), listIndexBuddyProjects(), listPolicyFeatureOptions(), listPolicyOptions()])
@@ -289,6 +295,7 @@ export default async function AdminSettingsPage({
       {error ? <div className="rounded border border-red-100 bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</div> : null}
 
       {activeTab === "buddy-comments" ? <BuddyCommentsPanel params={params ?? {}} /> : null}
+      {studentThemes ? <AdminStudentThemeManager {...studentThemes} classicChallengeColor={getLearningPathTheme(settings.learningPathTheme).primary} baseMedia={{ loginHeroUrl: settings.loginHeroImageUrl, navIconUrls: getStudentNavIconUrls(settings) }} /> : null}
 
       {activeTab === "login" ? <form action={updateSystemSettings} className="space-y-4">
         <input name="returnTab" type="hidden" value="login" />
@@ -546,16 +553,7 @@ export default async function AdminSettingsPage({
               </FieldBlock>
             </div>
           </form>
-          <AdminStudentNavIcons
-            iconUrls={{
-              learn: settings.studentNavIconLearnKey ? `/api/student-nav-icons/learn?v=${encodeURIComponent(settings.studentNavIconLearnKey)}` : null,
-              "course-center": settings.studentNavIconCourseCenterKey ? `/api/student-nav-icons/course-center?v=${encodeURIComponent(settings.studentNavIconCourseCenterKey)}` : null,
-              "study-buddy": settings.studentNavIconStudyBuddyKey ? `/api/student-nav-icons/study-buddy?v=${encodeURIComponent(settings.studentNavIconStudyBuddyKey)}` : null,
-              "buddy-circle": settings.studentNavIconBuddyCircleKey ? `/api/student-nav-icons/buddy-circle?v=${encodeURIComponent(settings.studentNavIconBuddyCircleKey)}` : null,
-              profile: settings.studentNavIconProfileKey ? `/api/student-nav-icons/profile?v=${encodeURIComponent(settings.studentNavIconProfileKey)}` : null,
-              more: settings.studentNavIconMoreKey ? `/api/student-nav-icons/more?v=${encodeURIComponent(settings.studentNavIconMoreKey)}` : null
-            }}
-          />
+          <AdminStudentNavIcons iconUrls={getStudentNavIconUrls(settings)} />
           <AdminMajorCourseIcons
             majors={majors.map((major) => ({
               id: major.id,

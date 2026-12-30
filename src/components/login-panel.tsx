@@ -8,6 +8,7 @@ import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import type { PublicSystemSettings } from "@/lib/system-settings";
 import { trialSelectionHref, type TrialCourseSelection } from "@/lib/trial-course-selection";
 import { cn } from "@/lib/utils";
+import { StudentThemeGreeting } from "@/components/student-theme-scope";
 
 const marketingIconMap = {
   book: BookOpenCheck,
@@ -298,6 +299,7 @@ export function LoginPanel({
       </div>
 
       <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col px-6 py-6 sm:px-10">
+        <StudentThemeGreeting />
         <h1 className="text-center text-[clamp(28px,3vw,42px)] font-black leading-tight text-[#292b52]">
           <VibeTitle className="whitespace-nowrap" text={settings.loginWelcomeTitle} />
         </h1>

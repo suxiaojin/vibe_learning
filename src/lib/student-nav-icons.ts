@@ -8,7 +8,18 @@ export const studentNavIconSlots = [
 ] as const;
 
 export type StudentNavIconKey = (typeof studentNavIconSlots)[number]["key"];
+export type StudentNavIconSettingKey = (typeof studentNavIconSlots)[number]["settingKey"];
 
 export function getStudentNavIconSlot(key: string) {
   return studentNavIconSlots.find((slot) => slot.key === key) ?? null;
+}
+
+export function getStudentNavIconUrl(key: StudentNavIconKey, storageKey?: string | null) {
+  return storageKey ? `/api/student-nav-icons/${key}?v=${encodeURIComponent(storageKey)}` : null;
+}
+
+export function getStudentNavIconUrls(settings: Record<StudentNavIconSettingKey, string>) {
+  return Object.fromEntries(studentNavIconSlots.map((slot) => [
+    slot.key, getStudentNavIconUrl(slot.key, settings[slot.settingKey])
+  ])) as Record<StudentNavIconKey, string | null>;
 }

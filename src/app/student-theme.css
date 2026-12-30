@@ -1,0 +1,159 @@
+[data-student-theme="active"] .bg-white {
+  background-color: var(--theme-surface);
+}
+
+[data-student-theme="active"] .student-theme-content {
+  position: relative;
+}
+
+[data-student-theme="active"] .student-theme-content > :not(.student-theme-decoration) {
+  position: relative;
+}
+
+[data-student-theme="active"] .student-theme-wordmark {
+  display: inline-block;
+  position: relative;
+  white-space: nowrap;
+}
+
+[data-student-theme="active"]:not([data-theme-decoration="none"]) .student-theme-wordmark::after {
+  content: "✦";
+  position: absolute;
+  top: -.25em;
+  left: 100%;
+  margin-left: .1em;
+  color: var(--theme-accent);
+  font-size: .55em;
+  line-height: 1;
+}
+
+[data-student-theme="active"] .student-theme-challenge {
+  --challenge-primary: var(--theme-brand) !important;
+  --challenge-strong: var(--theme-strong) !important;
+  --challenge-ring: var(--theme-ring) !important;
+  --challenge-muted: var(--theme-muted) !important;
+  --challenge-icon-muted: var(--theme-icon-muted) !important;
+  --challenge-accent: var(--theme-brand) !important;
+}
+
+[data-student-theme="active"] .student-theme-challenge-header {
+  background-image: linear-gradient(120deg, var(--theme-brand) 40%, var(--theme-strong));
+}
+
+[data-student-theme="active"] .student-theme-auth :is([class~="text-[#6d35ff]"], [class~="text-[#5d35ff]"]) { color: var(--theme-brand); }
+[data-student-theme="active"] .student-theme-auth [class~="bg-[#6d35ff]"] { background-color: var(--theme-brand); }
+[data-student-theme="active"] .student-theme-auth button:not(:disabled):is([class~="bg-[#6d28f4]"], [class~="bg-[#8d7cf5]"]) { background-color: var(--theme-brand); }
+[data-student-theme="active"] .student-theme-auth button:not(:disabled):is([class~="bg-[#6d28f4]"], [class~="bg-[#8d7cf5]"]):hover { background-color: var(--theme-strong); }
+[data-student-theme="active"] .student-theme-auth [class~="accent-[#6d35ff]"] { accent-color: var(--theme-brand); }
+[data-student-theme="active"] .student-theme-auth [class~="bg-[#f4f6fa]"] { background-color: var(--theme-background); }
+.student-theme-public-banner { background-color: var(--theme-background); padding: 1.2rem 1rem; }
+.student-theme-public-banner .student-theme-firework { width: 7rem; top: -1rem; }
+.student-theme-public-banner :is(.student-theme-year, .student-theme-firework-small, .student-theme-ribbon) { display: none; }
+
+.student-theme-greeting {
+  margin: 0 auto;
+  padding: .2rem .3rem .6rem;
+  text-align: center;
+}
+.student-theme-greeting h2 {
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  font-size: clamp(1.35rem, 3vw, 2.15rem);
+  font-weight: 800;
+  color: var(--theme-brand);
+  line-height: 1.4;
+}
+.student-theme-greeting h2::before, .student-theme-greeting h2::after {
+  content: "✦";
+  color: var(--theme-accent);
+  font-size: .5em;
+  vertical-align: middle;
+  margin: 0 .65rem;
+}
+.student-theme-greeting p {
+  margin-top: .35rem;
+  color: #64748b;
+  font-size: .95rem;
+  font-weight: 600;
+}
+
+.student-theme-decoration {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.student-theme-uploaded-art {
+  position: absolute;
+  inset: 0;
+  background: var(--theme-art-image) center top / cover no-repeat;
+  opacity: .20;
+}
+.student-theme-decoration[data-decoration="fireworks"] {
+  background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--theme-accent) 15%, transparent), transparent 40%),
+    radial-gradient(ellipse at 100% 55%, color-mix(in srgb, var(--theme-primary) 7%, transparent), transparent 36%);
+}
+.student-theme-firework {
+  position: absolute;
+  aspect-ratio: 1;
+  color: var(--theme-accent);
+  background: repeating-conic-gradient(from 7deg, transparent 0deg 7deg, currentColor 7deg 8.5deg, transparent 8.5deg 16deg);
+  mask-image: radial-gradient(circle, transparent 0 11%, #000 14% 36%, transparent 52%);
+  opacity: .66;
+}
+.student-theme-firework-large { width: 14rem; right: 3%; top: 1%; }
+.student-theme-firework-small { width: 9rem; right: 0; top: 13rem; }
+.student-theme-ribbon {
+  position: absolute;
+  width: 76%;
+  height: 13rem;
+  top: max(34rem, 67vh);
+  right: -14%;
+  transform: rotate(-15deg);
+  border-top: 20px solid color-mix(in srgb, var(--theme-accent) 25%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 -12px 0 color-mix(in srgb, var(--theme-primary) 10%, transparent),
+    0 -24px 0 color-mix(in srgb, var(--theme-accent) 12%, transparent);
+}
+.student-theme-year {
+  position: absolute;
+  right: 3.5%;
+  top: 19rem;
+  color: var(--theme-accent);
+  font-family: Georgia, serif;
+  font-size: clamp(2.5rem, 5vw, 5.2rem);
+  font-style: italic;
+  opacity: .74;
+}
+.student-theme-sparkle { position: absolute; color: var(--theme-accent); font-size: 1.7rem; }
+.student-theme-sparkle-a { right: 17%; top: 12rem; }
+.student-theme-sparkle-b { right: 7%; top: 28rem; }
+.student-theme-lantern {
+  position: absolute; top: 2rem; right: 5%; width: 4.5rem; height: 4rem;
+  border-radius: 40%; border: 2px solid var(--theme-accent);
+  background: repeating-linear-gradient(90deg, var(--theme-brand), var(--theme-primary) 12%, var(--theme-brand) 24%);
+  box-shadow: 0 6px 0 -3px var(--theme-accent);
+}
+.student-theme-lantern::before, .student-theme-lantern::after { content: ""; position: absolute; left: 50%; width: 2px; background: var(--theme-accent); }
+.student-theme-lantern::before { height: 3rem; bottom: 100%; }
+.student-theme-lantern::after { height: 1.5rem; top: 100%; }
+.student-theme-lantern-b { right: 13%; top: 5rem; scale: .8; }
+.student-theme-snow { position: absolute; color: var(--theme-accent); opacity: .5; font-size: 5rem; }
+.student-theme-snow-a { right: 3%; top: 2rem; }
+.student-theme-snow-b { right: 14%; top: 12rem; font-size: 3rem; }
+.student-theme-snow-c { right: 2%; top: 24rem; font-size: 2rem; }
+.student-theme-decoration[data-motion="on"] :is(.student-theme-firework, .student-theme-sparkle, .student-theme-snow) {
+  animation: student-theme-twinkle 4s ease-in-out infinite alternate;
+}
+.student-theme-decoration[data-motion="on"] :is(.student-theme-firework-small, .student-theme-sparkle-b, .student-theme-snow-b) { animation-delay: 1.6s; }
+@keyframes student-theme-twinkle { from { opacity: .38; } to { opacity: .78; } }
+
+@media (max-width: 1023px) {
+  .student-theme-firework-large { width: 7rem; opacity: .28; }
+  .student-theme-firework-small, .student-theme-year, .student-theme-sparkle-b, .student-theme-lantern-b { display: none; }
+  .student-theme-lantern, .student-theme-snow { opacity: .2; }
+  .student-theme-ribbon { top: max(36rem, 80vh); opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .student-theme-decoration * { animation: none !important; }
+}

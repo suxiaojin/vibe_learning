@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BookOpenCheck } from "lucide-react";
-import { StudentSidebar } from "@/components/student-sidebar";
+import { StudentPageShell } from "@/components/student-page-shell";
 import { RichTextContent } from "@/components/rich-text-content";
 import { normalizeQuestionOptions, type MockTestQuestion } from "@/lib/mock-tests";
 import { cn } from "@/lib/utils";
@@ -14,14 +14,7 @@ export const questionTypeLabels: Record<string, string> = {
 };
 
 export function MockTestPageFrame({ children }: { children: ReactNode }) {
-  return (
-    <main className="min-h-dvh bg-mist lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <StudentSidebar active="course-center" />
-      <section className="min-w-0 px-5 py-8 lg:px-8 xl:px-10">
-        <div className="mx-auto w-full max-w-[1180px]">{children}</div>
-      </section>
-    </main>
-  );
+  return <StudentPageShell active="course-center" maxWidthClassName="max-w-[1180px]">{children}</StudentPageShell>;
 }
 
 export function EmptyMockTestState({

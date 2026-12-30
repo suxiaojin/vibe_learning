@@ -2231,3 +2231,35 @@ model AiStudyGenerationTask {
   @@index([sourceId])
   @@map("ai_study_generation_tasks")
 }
+
+model StudentTheme {
+  id          String   @id
+  name        String
+  description String   @default("")
+  config      Json
+  plan        Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model StudentThemeRelease {
+  id          String    @id @default(cuid())
+  themeId     String
+  name        String
+  config      Json
+  startsAt    DateTime
+  endsAt      DateTime?
+  cancelledAt DateTime?
+  cancelledBy String?
+  createdAt   DateTime  @default(now())
+  createdBy   String
+
+  @@index([startsAt, endsAt, cancelledAt])
+  @@index([themeId])
+}
+
+model StudentThemeAsset {
+  id        String   @id
+  image     Bytes
+  createdAt DateTime @default(now())
+}
