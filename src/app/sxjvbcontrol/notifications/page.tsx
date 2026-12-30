@@ -34,6 +34,7 @@ import {
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { NotificationRecipientPicker, type NotificationRecipientOption } from "@/components/notification-recipient-picker";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { groupInAppNotifications, type InAppNotificationBatch, type InAppNotificationRecord } from "@/lib/admin-notification-records";
 import { requireAdmin } from "@/lib/auth";
 import { isValidEmail, normalizeEmail } from "@/lib/email-verification";
 import { stripNotificationHtml } from "@/lib/notifications";
@@ -147,8 +148,19 @@ export default async function AdminNotificationsPage({
             recipients: {
               orderBy: { deliveredAt: "desc" },
               select: {
+                id: true,
+                userId: true,
                 readAt: true,
                 user: { select: { username: true } }
+              }
+            },
+            dispatchJob: {
+              select: {
+                id: true,
+                titleSnapshot: true,
+                contentHtmlSnapshot: true,
+                audienceSnapshot: true,
+                recipients: { select: { userId: true } }
               }
             }
           }
@@ -847,18 +859,6 @@ function NotificationAutomationSection({
   );
 }
 
-type InAppNotificationRecord = {
-  id: string;
-  title: string;
-  contentHtml: string;
-  source: string;
-  status: string;
-  sentAt: Date | null;
-  createdAt: Date;
-  author: { username: string } | null;
-  recipients: Array<{ readAt: Date | null; user: { username: string } }>;
-};
-
 type EmailNotificationRecord = {
   id: string;
   type: string;
@@ -888,15 +888,16 @@ function NotificationRecordsSection({
   notifications: InAppNotificationRecord[];
   unreadCount: number;
 }) {
+  const inAppBatches = groupInAppNotifications(notifications);
   const records: Array<
     | { channel: "email"; item: EmailNotificationRecord; recordAt: Date }
-    | { channel: "in_app"; item: InAppNotificationRecord; recordAt: Date }
+    | { channel: "in_app"; item: InAppNotificationBatch; recordAt: Date }
   > = [
-    ...notifications.map((item) => ({ channel: "in_app" as const, item, recordAt: item.sentAt || item.createdAt })),
+    ...inAppBatches.map((item) => ({ channel: "in_app" as const, item, recordAt: item.recordAt })),
     ...emailJobs.map((item) => ({ channel: "email" as const, item, recordAt: item.sentAt || item.createdAt }))
   ].sort((left, right) => right.recordAt.getTime() - left.recordAt.getTime());
-  const sentCount = notifications.filter((notification) => notification.status === "sent").length;
-  const withdrawnCount = notifications.filter((notification) => notification.status === "archived").length;
+  const sentCount = inAppBatches.filter((batch) => batch.items.some((notification) => notification.status === "sent")).length;
+  const withdrawnCount = inAppBatches.length - sentCount;
   const emailSentCount = emailJobs.reduce((count, job) => count + job.recipients.filter((recipient) => recipient.deliveryStatus === "sent").length, 0);
   const emailFailedCount = emailJobs.reduce((count, job) => count + job.recipients.filter((recipient) => recipient.deliveryStatus === "failed").length, 0);
 
@@ -983,26 +984,32 @@ function NotificationRecordsSection({
                 );
               }
 
-              const notification = record.item;
-              const readCount = notification.recipients.filter((recipient) => recipient.readAt).length;
-              const recipientNames = notification.recipients.map((recipient) => recipient.user.username);
-              const withdrawn = notification.status === "archived";
+              const batch = record.item;
+              const notification = batch.items[0];
+              const recipients = batch.items.flatMap((item) => item.recipients);
+              const readCount = recipients.filter((recipient) => recipient.readAt).length;
+              const recipientNames = recipients.map((recipient) => recipient.user.username);
+              const activeItems = batch.items.filter((item) => item.status === "sent");
+              const withdrawnItems = batch.items.filter((item) => item.status === "archived");
+              const withdrawn = activeItems.length === 0;
+              const partiallyWithdrawn = !withdrawn && withdrawnItems.length > 0;
               return (
                 <tr key={`in-app-${notification.id}`} className="align-top text-slate-700">
                   <td className="border-b border-slate-100 py-4 pr-4">
                     <span className="badge bg-teal/10 text-teal"><Send size={13} />站内通知</span>
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">
-                    <p className="font-black text-ink">{notification.title}</p>
-                    <p className="mt-1 max-h-10 max-w-md overflow-hidden text-xs font-semibold leading-5 text-slate-500">{stripNotificationHtml(notification.contentHtml)}</p>
+                    <p className="font-black text-ink">{batch.title}</p>
+                    <p className="mt-1 max-h-10 max-w-md overflow-hidden text-xs font-semibold leading-5 text-slate-500">{stripNotificationHtml(batch.contentHtml)}</p>
+                    {batch.items.length > 1 && !batch.hasSnapshot ? <p className="mt-1 text-xs text-slate-400">个性化内容示例</p> : null}
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">
                     <div className="flex items-center gap-2 font-semibold">
                       <UsersRound size={16} />
-                      {notification.recipients.length} 人
+                      {recipients.length} 人
                     </div>
                     <p className="mt-1 max-w-64 truncate text-xs text-slate-400">{recipientNames.join("、") || "暂无"}</p>
-                    <p className="mt-1 text-xs text-slate-500">已读 {readCount}/{notification.recipients.length}</p>
+                    <p className="mt-1 text-xs text-slate-500">已读 {readCount}/{recipients.length} · 未读 {recipients.length - readCount}</p>
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">
                     <span className={cn("badge", notificationSourceClass(notification.source))}>
@@ -1010,32 +1017,41 @@ function NotificationRecordsSection({
                     </span>
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">
-                    <span className={cn("badge", withdrawn ? "bg-slate-100 text-slate-500" : "bg-teal/10 text-teal")}>
-                      {withdrawn ? "已撤回" : "展示中"}
+                    <span className={cn("badge", withdrawn ? "bg-slate-100 text-slate-500" : partiallyWithdrawn ? "bg-amber-50 text-amber-700" : "bg-teal/10 text-teal")}>
+                      {withdrawn ? "已撤回" : partiallyWithdrawn ? "部分撤回" : "展示中"}
                     </span>
                   </td>
                   <td className="border-b border-slate-100 py-4 pr-4">
-                    <p>{formatDateTime(notification.sentAt || notification.createdAt)}</p>
+                    <p>{formatDateTime(batch.recordAt)}</p>
                     <p className="mt-1 text-xs text-slate-400">发送人 {notification.author?.username || "未知"}</p>
                   </td>
                   <td className="border-b border-slate-100 py-4">
-                    {withdrawn ? (
-                      <form action={restoreNotification}>
-                        <input name="id" type="hidden" value={notification.id} />
-                        <button className="secondary-button rounded-none px-3 py-2 text-xs" type="submit">
-                          <RotateCcw size={15} />
-                          恢复展示
-                        </button>
-                      </form>
-                    ) : (
-                      <form action={archiveNotification}>
-                        <input name="id" type="hidden" value={notification.id} />
-                        <button className="secondary-button rounded-none px-3 py-2 text-xs" type="submit">
-                          <History size={15} />
-                          撤回通知
-                        </button>
-                      </form>
-                    )}
+                    <div className="space-y-2">
+                      <details className="max-w-80">
+                        <summary className="cursor-pointer font-semibold text-teal">投递详情</summary>
+                        <div className="mt-2 max-h-52 overflow-auto border border-slate-200 bg-slate-50 p-2 text-xs">
+                          {batch.items.map((item) => (
+                            <div key={item.id} className="border-b border-slate-200 px-2 py-2 last:border-b-0">
+                              {item.recipients.map((recipient) => (
+                                <div key={recipient.id} className="mb-1">
+                                  <p className="font-bold text-ink">{recipient.user.username}</p>
+                                  <p className="mt-1 text-slate-500">{recipient.readAt ? `已读 ${formatDateTime(recipient.readAt)}` : "未读"} · {item.status === "archived" ? "已撤回" : "展示中"}</p>
+                                </div>
+                              ))}
+                              {batch.items.length > 1 || batch.hasSnapshot ? (
+                                <div className="mt-2 text-slate-600">
+                                  <p className="font-semibold">{item.title}</p>
+                                  <p className="mt-1 break-words">{stripNotificationHtml(item.contentHtml)}</p>
+                                </div>
+                              ) : null}
+                              {batch.items.length > 1 ? <NotificationRecordAction items={[item]} restore={item.status === "archived"} /> : null}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                      {activeItems.length > 0 ? <NotificationRecordAction items={activeItems} restore={false} batch={batch.items.length > 1} /> : null}
+                      {withdrawnItems.length > 0 ? <NotificationRecordAction items={withdrawnItems} restore batch={batch.items.length > 1} /> : null}
+                    </div>
                   </td>
                 </tr>
               );
@@ -1044,6 +1060,18 @@ function NotificationRecordsSection({
         </table>
       </div>
     </section>
+  );
+}
+
+function NotificationRecordAction({ items, restore, batch = false }: { items: InAppNotificationRecord[]; restore: boolean; batch?: boolean }) {
+  return (
+    <form action={restore ? restoreNotification : archiveNotification} className="mt-1">
+      {items.map((item) => <input key={item.id} name="id" type="hidden" value={item.id} />)}
+      <button className="secondary-button rounded-none px-3 py-2 text-xs" type="submit">
+        {restore ? <RotateCcw size={15} /> : <History size={15} />}
+        {restore ? (batch ? "批量恢复" : "恢复展示") : (batch ? "批量撤回" : "撤回通知")}
+      </button>
+    </form>
   );
 }
 

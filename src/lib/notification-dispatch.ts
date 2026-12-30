@@ -314,6 +314,12 @@ async function executeInAppDispatchJob(job: Awaited<ReturnType<typeof loadDispat
       where: { id: job.id },
       data: {
         notificationId: notificationIds[0],
+        audienceSnapshot: {
+          ...(job.audienceSnapshot && typeof job.audienceSnapshot === "object" && !Array.isArray(job.audienceSnapshot)
+            ? job.audienceSnapshot
+            : {}),
+          notificationIds
+        },
         status: "sent",
         sentAt,
         failedAt: null,

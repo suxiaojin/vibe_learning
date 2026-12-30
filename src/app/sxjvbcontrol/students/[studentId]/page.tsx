@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  Bell,
   BookOpenCheck,
   CheckCircle2,
   ChevronLeft,
@@ -32,12 +33,13 @@ import { prisma } from "@/lib/prisma";
 import { getMedalLevel, getMedalRule } from "@/lib/rewards";
 import { getStudentLearningPath } from "@/lib/syllabus-learning";
 import { cn } from "@/lib/utils";
+import { StudentNotificationRecords } from "./notification-records";
 
-type DetailTab = "basic" | "learning" | "portrait";
+type DetailTab = "basic" | "learning" | "portrait" | "notifications";
 
 type PageProps = {
   params: Promise<{ studentId: string }>;
-  searchParams?: Promise<{ diamondPage?: string; error?: string; notice?: string; postPage?: string; tab?: string }>;
+  searchParams?: Promise<{ diamondPage?: string; error?: string; notice?: string; postPage?: string; tab?: string; notificationChannel?: string; notificationPage?: string }>;
 };
 
 type LearningPath = Awaited<ReturnType<typeof getStudentLearningPath>>;
@@ -112,7 +114,8 @@ const passwordChangeLabels = {
 const tabs: Array<{ key: DetailTab; label: string }> = [
   { key: "basic", label: "基本信息" },
   { key: "learning", label: "学习画像" },
-  { key: "portrait", label: "用户画像" }
+  { key: "portrait", label: "用户画像" },
+  { key: "notifications", label: "通知记录" }
 ];
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -476,12 +479,17 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
           </div>
         </DetailSection>
       ) : null}
+      {activeTab === "notifications" ? (
+        <DetailSection icon={<Bell size={17} />} title="通知记录">
+          <StudentNotificationRecords studentId={student.id} channel={query?.notificationChannel} page={query?.notificationPage} />
+        </DetailSection>
+      ) : null}
     </main>
   );
 }
 
 function resolveTab(value?: string): DetailTab {
-  return value === "learning" || value === "portrait" ? value : "basic";
+  return value === "learning" || value === "portrait" || value === "notifications" ? value : "basic";
 }
 
 function resolvePage(value?: string) {

@@ -21,6 +21,7 @@ import { deleteStudentAccountByAdmin, StudentDeletionError } from "@/lib/admin-s
 import { getDiamondRuleDefinition, maxDiamondRuleAmount } from "@/lib/diamond-rules";
 import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
 import { henanMathPastExamHref, isHenanThreeYearMath } from "@/lib/henan-math-past-exams";
+import { createNotificationEvent } from "@/lib/notification-dispatch";
 import { prisma } from "@/lib/prisma";
 import { projectDiamondPriceSchema } from "@/lib/project-diamond-price";
 import { buildQuestionBankKnowledgeCopyMapping, preserveQuestionBankKnowledgeLinks } from "@/lib/question-bank-copy";
@@ -1113,7 +1114,7 @@ export async function addStudentDiamonds(formData: FormData) {
       data: { balance: { increment: amount } },
       select: { balance: true }
     });
-    await tx.diamondTransaction.create({
+    const transaction = await tx.diamondTransaction.create({
       data: {
         userId: id,
         accountId: account.id,
@@ -1127,6 +1128,19 @@ export async function addStudentDiamonds(formData: FormData) {
           actorUsername: admin.username,
           source: "admin_student_detail"
         }
+      },
+      select: { id: true, createdAt: true }
+    });
+    await createNotificationEvent(tx, {
+      type: "admin_diamond_added",
+      eventKey: `admin_diamond_added:${transaction.id}`,
+      userId: id,
+      occurredAt: transaction.createdAt,
+      payload: {
+        amount,
+        balanceAfter: updatedAccount.balance,
+        note,
+        actorUsername: admin.username
       }
     });
   });

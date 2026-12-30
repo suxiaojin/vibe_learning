@@ -81,10 +81,10 @@ export async function sendNotification(formData: FormData) {
   const now = new Date();
   const personalized = hasNotificationTemplateVariables(title) || hasNotificationTemplateVariables(contentHtml);
   if (personalized) {
-    await prisma.$transaction(
-      recipients.map((recipient) => {
+    await prisma.$transaction(async (tx) => {
+      const notifications = await Promise.all(recipients.map((recipient) => {
         const variables = { username: recipient.username };
-        return prisma.notification.create({
+        return tx.notification.create({
           data: {
             title: renderNotificationTemplateText(title, variables),
             contentHtml: renderNotificationTemplateHtml(contentHtml, variables),
@@ -99,10 +99,37 @@ export async function sendNotification(formData: FormData) {
                 deliveredAt: now
               }
             }
-          }
+          },
+          select: { id: true }
         });
-      })
-    );
+      }));
+      await tx.notificationDispatchJob.create({
+        data: {
+          type: "immediate",
+          channel: "in_app",
+          status: "sent",
+          authorId: admin.id,
+          notificationId: notifications[0].id,
+          titleSnapshot: title,
+          contentHtmlSnapshot: contentHtml,
+          audienceSnapshot: {
+            createdFrom: "admin_notification_send",
+            recipientCount: recipients.length,
+            notificationIds: notifications.map((notification) => notification.id)
+          },
+          scheduledAt: now,
+          sentAt: now,
+          recipients: {
+            create: recipients.map((recipient) => ({
+              userId: recipient.id,
+              usernameSnapshot: recipient.username,
+              deliveryStatus: "sent",
+              deliveredAt: now
+            }))
+          }
+        }
+      });
+    }, { timeout: 60_000 });
   } else {
     await prisma.notification.create({
       data: {
@@ -478,10 +505,10 @@ export async function deleteNotificationAutomationRule(formData: FormData) {
 
 export async function archiveNotification(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const ids = formData.getAll("id").map(String).filter(Boolean);
 
-  await prisma.notification.update({
-    where: { id },
+  await prisma.notification.updateMany({
+    where: { id: { in: ids }, status: "sent" },
     data: { status: "archived" }
   });
 
@@ -491,10 +518,10 @@ export async function archiveNotification(formData: FormData) {
 
 export async function restoreNotification(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const ids = formData.getAll("id").map(String).filter(Boolean);
 
-  await prisma.notification.update({
-    where: { id },
+  await prisma.notification.updateMany({
+    where: { id: { in: ids }, status: "archived" },
     data: { status: "sent" }
   });
 
