@@ -10,7 +10,7 @@ import { getRegionMajorName } from "@/lib/region-major-name";
 import { assertBuddyCommentPostVisible, visibleBuddyCommentsWhere } from "@/lib/buddy-post-comments";
 import { containsBuddyPostLink } from "@/lib/buddy-post-content";
 import { saveBuddyRepost } from "@/lib/buddy-post-reposts";
-import { buddyPostExtrasSelect, deleteBuddyPostObjects, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput } from "@/lib/buddy-post-extras";
+import { assertBuddyPostNotMuted, buddyPostExtrasSelect, deleteBuddyPostObjects, getBuddyPostPermissions, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput } from "@/lib/buddy-post-extras";
 import type { BuddyPostImageDto, BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
 
 const postStudentProfileSelect = {
@@ -70,6 +70,7 @@ type BuddyPostDto = {
   images: BuddyPostImageDto[];
   mentions: BuddyPostMentionDto[];
   createdAt: Date;
+  pinnedAt: Date | null;
   deletedAt: Date | null;
   sharePayload: BuddyShareCard | null;
   shareType: BuddyShareType | null;
@@ -103,6 +104,7 @@ const buddyHotWindowMs = 30 * 24 * 60 * 60 * 1000;
 const buddyHotHalfLifeSeconds = 7 * 24 * 60 * 60;
 
 export async function createBuddyPost(authorId: string, contentInput: string, shareInput?: unknown, extras: BuddyPostExtrasInput = {}) {
+  assertBuddyPostNotMuted(await getBuddyPostPermissions(authorId));
   const content = normalizePostContent(contentInput);
   const share = normalizeBuddyShareInput(shareInput);
   if (shareInput && typeof shareInput === "object" && "type" in shareInput && shareInput.type === "ai_study_qa_card" && !share) {
@@ -157,6 +159,14 @@ const guestPostSelect = {
   deletedAt: true,
   author: { select: guestPostAuthorSelect },
   _count: { select: { likes: { where: { active: true } }, reposts: { where: { deletedAt: null } }, comments: { where: visibleBuddyCommentsWhere() } } }
+} satisfies Prisma.BuddyPostSelect;
+
+const guestFeedPostSelect = {
+  ...guestPostSelect,
+  originalPost: { select: {
+    ...guestPostSelect,
+    originalPost: { select: { ...guestPostSelect, originalPost: { select: guestPostSelect } } }
+  } }
 } satisfies Prisma.BuddyPostSelect;
 
 type GuestPostRecord = Prisma.BuddyPostGetPayload<{ select: typeof guestPostSelect }> & { originalPost?: GuestPostRecord | null };
@@ -226,10 +236,17 @@ export async function listGuestBuddyFeed(cursor?: string, authorId?: string) {
     where: { id: cursor, ...(authorId ? { authorId } : {}) },
     select: { createdAt: true, id: true }
   }) : null;
-  if (cursor && !before) return { items: [], nextCursor: null };
+  if (cursor && !before) return { pinnedItems: [], items: [], nextCursor: null };
+  const pinnedRows = !cursor && !authorId ? await prisma.buddyPost.findMany({
+    where: { ...guestFeedWhere, pinnedAt: { not: null } },
+    orderBy: [{ pinnedAt: "desc" }, { id: "desc" }],
+    select: guestFeedPostSelect
+  }) : [];
+  const pinnedItems = (await filterVisiblePinnedPosts(pinnedRows)).map(toGuestBuddyPost);
   const rows = await prisma.buddyPost.findMany({
     where: {
       ...guestFeedWhere,
+      ...(!authorId ? { pinnedAt: null } : {}),
       ...(authorId ? { authorId } : {}),
       ...(before ? { OR: [
         { createdAt: { lt: before.createdAt } },
@@ -238,19 +255,38 @@ export async function listGuestBuddyFeed(cursor?: string, authorId?: string) {
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: pageSize + 1,
-    select: {
-      ...guestPostSelect,
-      originalPost: { select: {
-        ...guestPostSelect,
-        originalPost: { select: {
-          ...guestPostSelect,
-          originalPost: { select: guestPostSelect }
-        } }
-      } }
-    }
+    select: guestFeedPostSelect
   });
   const items = rows.slice(0, pageSize).map(toGuestBuddyPost);
-  return { items, nextCursor: rows.length > pageSize ? items.at(-1)?.id || null : null };
+  return { pinnedItems, items, nextCursor: rows.length > pageSize ? items.at(-1)?.id || null : null };
+}
+
+async function filterVisiblePinnedPosts<T extends { id: string }>(posts: T[], viewerId?: string) {
+  const visible = await Promise.all(posts.map(async (post) => {
+    try {
+      await assertBuddyCommentPostVisible(prisma, post.id, viewerId);
+      return true;
+    } catch (error) {
+      if (error instanceof BuddyError && error.code === "BUDDY_COMMENT_POST_UNAVAILABLE") return false;
+      throw error;
+    }
+  }));
+  return posts.filter((_, index) => visible[index]);
+}
+
+export async function setBuddyPostPinned(studentId: string, postId: string, pinned: boolean) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "buddy_posts" WHERE id = ${postId} AND "authorId" = ${studentId} FOR UPDATE`;
+    const post = await tx.buddyPost.findFirst({
+      where: { id: postId, authorId: studentId, deletedAt: null, author: { role: "student" } },
+      select: { id: true, pinnedAt: true }
+    });
+    if (!post) throw new BuddyError("BUDDY_POST_NOT_FOUND", "帖子不存在或已删除。", 404);
+    if (pinned) await assertBuddyCommentPostVisible(tx, post.id);
+    const pinnedAt = pinned ? post.pinnedAt ?? new Date() : null;
+    if (Boolean(post.pinnedAt) !== pinned) await tx.buddyPost.update({ where: { id: post.id }, data: { pinnedAt } });
+    return { pinnedAt };
+  });
 }
 
 export async function deleteBuddyPost(authorId: string, postId: string) {
@@ -260,7 +296,7 @@ export async function deleteBuddyPost(authorId: string, postId: string) {
       authorId,
       deletedAt: null
     },
-    data: { deletedAt: new Date() }
+    data: { deletedAt: new Date(), pinnedAt: null }
   });
   if (result.count !== 1) {
     throw new BuddyError("BUDDY_POST_NOT_FOUND", "动态不存在或不能删除。", 404);
@@ -268,6 +304,7 @@ export async function deleteBuddyPost(authorId: string, postId: string) {
 }
 
 export async function editBuddyPost(authorId: string, postId: string, contentInput: unknown, extras: BuddyPostExtrasInput = {}) {
+  assertBuddyPostNotMuted(await getBuddyPostPermissions(authorId));
   if (typeof contentInput !== "string") throw new BuddyError("BUDDY_POST_INVALID_CONTENT", "帖子仅支持文字和表情。");
   const content = normalizePostContent(contentInput);
   const ownerPost = await prisma.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true } });
@@ -301,12 +338,24 @@ export async function listBuddyFeed(userId: string, input?: BuddyFeedFilters) {
     getBlockedUserIds(userId)
   ]);
   if (scope === "following" && followingIds.length === 0) {
-    return { items: [], nextCursor: null };
+    return { pinnedItems: [], items: [], nextCursor: null };
   }
   const where = getFeedWhere(scope, userId, input, followingIds, blockedIds);
+  let pinnedItems: BuddyPostDto[] = [];
+  if (scope === "discover") {
+    where.pinnedAt = null;
+    if (!input?.cursor) {
+      const pinnedPosts = await prisma.buddyPost.findMany({
+        where: { ...getFeedWhere("discover", userId, input, [], blockedIds), pinnedAt: { not: null } },
+        orderBy: [{ pinnedAt: "desc" }, { id: "desc" }],
+        select: postDetailsSelect(userId)
+      });
+      pinnedItems = await Promise.all((await filterVisiblePinnedPosts(pinnedPosts, userId)).map((post) => toBuddyPostDto(post, userId)));
+    }
+  }
 
   if (sort === "hot") {
-    return listHotBuddyFeed(userId, limit, input, followingIds, blockedIds, where);
+    return { pinnedItems, ...await listHotBuddyFeed(userId, limit, input, followingIds, blockedIds, where) };
   }
 
   const posts = await prisma.buddyPost.findMany({
@@ -324,6 +373,7 @@ export async function listBuddyFeed(userId: string, input?: BuddyFeedFilters) {
   }
 
   return {
+    pinnedItems,
     items,
     nextCursor: posts.length > limit ? pagePosts[pagePosts.length - 1]?.id || null : null
   };
@@ -360,6 +410,7 @@ async function listHotBuddyFeed(
   if (scope === "following") {
     visibilityConditions.push(Prisma.sql`p."authorId" IN (${Prisma.join(followingIds)})`);
   } else {
+    visibilityConditions.push(Prisma.sql`p."pinnedAt" IS NULL`);
     const excludedAuthorIds = Array.from(new Set([...followingIds, ...blockedIds]));
     if (excludedAuthorIds.length > 0) {
       visibilityConditions.push(Prisma.sql`p."authorId" NOT IN (${Prisma.join(excludedAuthorIds)})`);
@@ -835,6 +886,7 @@ export async function unlikeBuddyPost(userId: string, postId: string) {
 }
 
 export async function repostBuddyPost(userId: string, originalPostId: string, contentInput?: string) {
+  assertBuddyPostNotMuted(await getBuddyPostPermissions(userId));
   const content = normalizePostContent(contentInput || "") || null;
   const original = await prisma.buddyPost.findFirst({
     where: {
@@ -874,7 +926,7 @@ export async function unrepostBuddyPost(userId: string, originalPostId: string) 
       type: "repost",
       deletedAt: null
     },
-    data: { deletedAt: new Date() }
+    data: { deletedAt: new Date(), pinnedAt: null }
   });
   if (result.count !== 1) {
     throw new BuddyError("BUDDY_POST_REPOST_NOT_FOUND", "转帖不存在或已取消。", 404);
@@ -892,6 +944,7 @@ export async function toBuddyPostDto(post: BuddyPostWithDetails, viewerId: strin
     content: post.content || "",
     ...serializeBuddyPostExtras(post),
     createdAt: post.createdAt,
+    pinnedAt: post.pinnedAt,
     deletedAt: post.deletedAt,
     sharePayload,
     shareType: sharePayload?.type || null,
@@ -1055,6 +1108,7 @@ function postDetailsSelect(userId: string) {
     content: true,
     ...buddyPostExtrasSelect,
     createdAt: true,
+    pinnedAt: true,
     deletedAt: true,
     sharePayload: true,
     author: { select: guestPostAuthorSelect },

@@ -81,6 +81,8 @@ type FeedResponse = {
 
 export function BuddyFeedLoadMore({
   initialItems,
+  initialPinnedItems,
+  muted = false,
   initialNextCursor,
   majorId,
   province,
@@ -89,6 +91,8 @@ export function BuddyFeedLoadMore({
   studySystem
 }: {
   initialItems: FeedPost[];
+  initialPinnedItems: FeedPost[];
+  muted?: boolean;
   initialNextCursor: string | null;
   majorId?: string;
   province?: string;
@@ -97,6 +101,7 @@ export function BuddyFeedLoadMore({
   studySystem?: string;
 }) {
   const [items, setItems] = useState<FeedPost[]>(initialItems);
+  const [pinnedItems, setPinnedItems] = useState<FeedPost[]>(initialPinnedItems);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -116,10 +121,11 @@ export function BuddyFeedLoadMore({
 
   useEffect(() => {
     setItems(initialItems);
+    setPinnedItems(initialPinnedItems);
     setNextCursor(initialNextCursor);
     setHiddenIds([]);
     setLoadError(false);
-  }, [initialItems, initialNextCursor, queryBase]);
+  }, [initialItems, initialPinnedItems, initialNextCursor, queryBase]);
 
   useEffect(() => {
     if (scope !== "discover" || sort !== "latest" || province || studySystem || majorId) {
@@ -132,6 +138,7 @@ export function BuddyFeedLoadMore({
         return;
       }
       setItems((current) => [post, ...current.filter((item) => item.id !== post.id)]);
+      setPinnedItems((current) => current.map((item) => item.id === post.id ? post : item));
     }
 
     window.addEventListener("buddy-post-created", prependCreatedPost);
@@ -183,7 +190,8 @@ export function BuddyFeedLoadMore({
     }
   }
 
-  const visibleItems = items.filter((post) => !hiddenIds.includes(post.id));
+  const pinnedIds = new Set(pinnedItems.map((post) => post.id));
+  const visibleItems = [...pinnedItems, ...items.filter((post) => !pinnedIds.has(post.id))].filter((post) => !hiddenIds.includes(post.id));
   if (!nextCursor && visibleItems.length === 0) {
     return (
       <EmptyState
@@ -199,6 +207,8 @@ export function BuddyFeedLoadMore({
         <ClientBuddyPostCard
           key={post.id}
           post={post}
+          pinned={pinnedIds.has(post.id)}
+          muted={muted}
           scope={scope}
           onHidden={(postId) => setHiddenIds((current) => [...current, postId])}
         />
@@ -228,10 +238,14 @@ export function BuddyFeedLoadMore({
 export function ClientBuddyPostCard({
   onHidden,
   post,
+  pinned = false,
+  muted = false,
   scope
 }: {
   onHidden: (postId: string) => void;
   post: FeedPost;
+  pinned?: boolean;
+  muted?: boolean;
   scope: FeedScope;
 }) {
   return (
@@ -239,16 +253,18 @@ export function ClientBuddyPostCard({
       actionMenu={<ClientPostMoreMenu onHidden={onHidden} post={post} scope={scope} />}
       getDateLabel={formatDateTime}
       post={post as SocialPostNode}
-      renderActions={(targetPost) => <ClientPostActions post={targetPost} />}
+      pinned={pinned}
+      renderActions={(targetPost) => <ClientPostActions post={targetPost} muted={muted} />}
     />
   );
 }
 
-function ClientPostActions({ post }: { post: SocialPostNode }) {
+function ClientPostActions({ post, muted }: { post: SocialPostNode; muted: boolean }) {
   return (
     <SocialPostActions
       canLike={post.canLike}
       canRepost={post.canRepost}
+      muted={muted}
       initialLikeCount={post.likeCount}
       initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}

@@ -98,7 +98,8 @@ async function getUserFromSession(cookieName: string) {
         status: true,
         createdAt: true,
         lastLoginAt: true,
-        lastActiveAt: true
+        lastActiveAt: true,
+        buddyMutedAt: true
       }
     });
 

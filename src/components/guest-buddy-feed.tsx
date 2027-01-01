@@ -31,6 +31,7 @@ export function GuestBuddyFeed({ initial, authorId, defaultCommentsOpen, focusCo
       if (!response.ok || !payload.ok || !payload.data) throw new Error("Guest feed unavailable");
       const next = payload.data;
       setFeed((previous) => ({
+        pinnedItems: previous.pinnedItems,
         items: [...previous.items, ...next.items.filter(({ id }) => !previous.items.some((item) => item.id === id))],
         nextCursor: next.nextCursor
       }));
@@ -41,15 +42,19 @@ export function GuestBuddyFeed({ initial, authorId, defaultCommentsOpen, focusCo
     }
   }
 
+  const pinnedIds = new Set(feed.pinnedItems.map((post) => post.id));
+  const posts = [...feed.pinnedItems, ...feed.items.filter((post) => !pinnedIds.has(post.id))];
+
   return (
     <>
-      {feed.items.length === 0 && <EmptyState title={authorId ? "还没有公开帖子" : "暂时没有帖子"} description="最新动态会显示在这里。" />}
-      {feed.items.map((post) => (
+      {posts.length === 0 && <EmptyState title={authorId ? "还没有公开帖子" : "暂时没有帖子"} description="最新动态会显示在这里。" />}
+      {posts.map((post) => (
         <SocialPostFrame
           key={post.id}
           avatar={<SocialAvatar href={`/students/${post.author.id}`} size="sm" user={post.author} />}
           author={<GuestPostAuthor post={post} />}
           embedded={Boolean(authorId)}
+          pinned={pinnedIds.has(post.id)}
           id={authorId ? `post-${post.id}` : undefined}
           actionMenu={<GuestLoginButton className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100" label="更多操作" message="登录后可操作动态">
             <MoreHorizontal aria-hidden="true" size={20} />

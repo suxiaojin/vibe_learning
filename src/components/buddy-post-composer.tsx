@@ -9,7 +9,7 @@ import { SurfaceCard } from "@/components/student-ui";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { BuddyEmojiPicker } from "@/components/buddy-emoji-picker";
 import { BuddyPostDraftControls, BuddyPostDraftPreviews, useBuddyPostDraftExtras } from "@/components/buddy-post-draft-extras";
-import { defaultBuddyPostPermissions, type BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
+import { buddyPostMutedMessage, defaultBuddyPostPermissions, type BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 
 type CreatePostResponse = {
   ok: boolean;
@@ -42,6 +42,7 @@ export function BuddyPostComposer({ guest = false, permissions = defaultBuddyPos
       <GuestLoginButton className={sendButton} message="登录后可发帖"><Send size={17} />发帖</GuestLoginButton>
     </div>
   </SurfaceCard>;
+  if (permissions.isMuted) return <SurfaceCard><p className="rounded-xl bg-coral/10 px-4 py-3 text-sm font-medium text-coral" role="status">{buddyPostMutedMessage}</p></SurfaceCard>;
   return <SignedInBuddyPostComposer permissions={permissions} />;
 }
 

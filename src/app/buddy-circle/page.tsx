@@ -132,6 +132,8 @@ export default async function BuddyCirclePage({
       >
             <BuddyFeedLoadMore
               initialItems={feed.items}
+              initialPinnedItems={feed.pinnedItems}
+              muted={postPermissions.isMuted}
               initialNextCursor={feed.nextCursor}
               majorId={params?.majorId || undefined}
               province={params?.province || undefined}

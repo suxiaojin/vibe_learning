@@ -5,7 +5,7 @@ import { hasBuddyPostMention } from "@/lib/buddy-post-rich-content";
 import { assertBuddyPostLinksAllowed } from "@/lib/buddy-post-extras";
 
 export async function saveBuddyRepost(tx: Prisma.TransactionClient, userId: string, original: { id: string; authorId: string }, content: string | null, allowExistingUpdate = true) {
-  if (content) await assertBuddyPostLinksAllowed(tx, userId, content);
+  await assertBuddyPostLinksAllowed(tx, userId, content || "");
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`buddy-repost:${userId}:${original.id}`}, 0))::text`;
   const existing = await tx.buddyPost.findUnique({
     where: { authorId_originalPostId: { authorId: userId, originalPostId: original.id } },

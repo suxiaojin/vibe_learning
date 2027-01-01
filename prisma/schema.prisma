@@ -429,6 +429,7 @@ model User {
   buddyPostImageAllowed              Boolean                         @default(false)
   buddyPostMentionAllowed            Boolean                         @default(false)
   buddyPostLinkAllowed               Boolean                         @default(false)
+  buddyMutedAt                      DateTime?
   createdAt                          DateTime                        @default(now())
   lastLoginAt                        DateTime?
   lastActiveAt                       DateTime?
@@ -1628,6 +1629,7 @@ model BuddyPost {
   originalPostId     String?
   visibleToGuests    Boolean                 @default(false)
   deletedAt          DateTime?
+  pinnedAt           DateTime?
   author             User                    @relation("BuddyPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   originalPost       BuddyPost?              @relation("BuddyPostReposts", fields: [originalPostId], references: [id], onDelete: Restrict)
   reposts            BuddyPost[]             @relation("BuddyPostReposts")
@@ -1646,6 +1648,7 @@ model BuddyPost {
   @@index([shareType, createdAt])
   @@index([visibleToGuests, createdAt, id], map: "buddy_posts_guest_feed_idx")
   @@index([deletedAt, createdAt])
+  @@index([pinnedAt])
   @@map("buddy_posts")
 }
 

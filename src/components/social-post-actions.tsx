@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { notifyBuddyPostSent } from "@/components/post-success-toast";
 import { cn } from "@/lib/utils";
 import { BuddyPostComments } from "@/components/buddy-post-comments";
+import { buddyPostMutedMessage } from "@/lib/buddy-post-rich-content";
 
 export function SocialPostActions({
   canLike,
   canRepost,
+  muted = false,
   initialCommentCount,
   initialLikeCount,
   initialLiked,
@@ -21,6 +23,7 @@ export function SocialPostActions({
 }: {
   canLike: boolean;
   canRepost: boolean;
+  muted?: boolean;
   initialCommentCount: number;
   initialLikeCount: number;
   initialLiked: boolean;
@@ -42,6 +45,7 @@ export function SocialPostActions({
   const [repostCount, setRepostCount] = useState(initialRepostCount);
   const [repostContent, setRepostContent] = useState("");
   const [repostOpen, setRepostOpen] = useState(false);
+  const [repostError, setRepostError] = useState("");
   const [busy, setBusy] = useState<"like" | "repost" | null>(null);
 
   useEffect(() => {
@@ -79,10 +83,11 @@ export function SocialPostActions({
   }
 
   async function submitRepost() {
-    if (busy || !canRepost) {
+    if (busy || !canRepost || muted) {
       return;
     }
     setBusy("repost");
+    setRepostError("");
     try {
       const response = await fetch(`/api/buddy-posts/${postId}/repost`, {
         method: "POST",
@@ -90,15 +95,17 @@ export function SocialPostActions({
         body: JSON.stringify({ content: repostContent })
       });
       if (!response.ok) {
-        throw new Error("REPOST_FAILED");
+        const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+        throw new Error(payload?.error?.message || "转帖失败，请稍后重试。");
       }
       window.dispatchEvent(new CustomEvent("vibe:buddy-repost-changed", { detail: { postId, reposted: true, count: repostCount + (reposted ? 0 : 1) } }));
       setRepostContent("");
       setRepostOpen(false);
       notifyBuddyPostSent();
-    } catch {
+    } catch (error) {
       setReposted(reposted);
       setRepostCount(repostCount);
+      setRepostError(error instanceof Error ? error.message : "转帖失败，请稍后重试。");
     } finally {
       setBusy(null);
     }
@@ -143,7 +150,7 @@ export function SocialPostActions({
         <span>{likeCount}</span>
       </button>
 
-      <BuddyPostComments postId={postId} enabled={canLike} canRepost={canRepost} repostedByMe={reposted} initialCount={initialCommentCount} defaultOpen={defaultCommentsOpen} focusCommentId={focusCommentId} />
+      <BuddyPostComments postId={postId} enabled={canLike} canRepost={canRepost} repostedByMe={reposted} initialCount={initialCommentCount} defaultOpen={defaultCommentsOpen} focusCommentId={focusCommentId} initialMuted={muted} />
 
       {typeof repostSource !== "undefined" ? (
         reposted ? (
@@ -161,10 +168,11 @@ export function SocialPostActions({
           <>
             <button
               aria-label="转帖"
+              title={muted ? buddyPostMutedMessage : "转帖"}
               className="inline-flex min-h-11 min-w-14 items-center gap-2 rounded-full px-2 text-sm font-medium text-slate-400 transition hover:text-teal disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-16"
-              disabled={busy === "repost" || !canRepost}
+              disabled={busy === "repost" || !canRepost || muted}
               type="button"
-              onClick={() => setRepostOpen(true)}
+              onClick={() => { setRepostError(""); setRepostOpen(true); }}
             >
               <Repeat2 size={18} />
               <span>{repostCount}</span>
@@ -184,7 +192,7 @@ export function SocialPostActions({
                     </button>
                     <button
                       className="min-h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-                      disabled={busy === "repost"}
+                      disabled={busy === "repost" || muted}
                       type="button"
                       onClick={submitRepost}
                     >
@@ -198,6 +206,7 @@ export function SocialPostActions({
                     value={repostContent}
                     onChange={(event) => setRepostContent(event.target.value)}
                   />
+                  {repostError && <p className="rounded-xl bg-coral/10 p-3 text-sm text-coral" role="alert">{repostError}</p>}
                   <div className="mt-4 rounded-2xl border border-border-soft/80 bg-surface-muted p-4">
                     <p className="text-sm font-semibold text-ink">{repostSource.authorName}</p>
                     <p className="mt-1 text-xs font-medium text-slate-400">@{repostSource.username} · {repostSource.createdAtLabel}</p>

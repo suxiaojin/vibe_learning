@@ -199,6 +199,7 @@ export default async function MePage({
         buddyPostImageAllowed: true,
         buddyPostMentionAllowed: true,
         buddyPostLinkAllowed: true,
+        buddyMutedAt: true,
         studentProfile: {
           select: {
             nickname: true,
@@ -301,7 +302,7 @@ export default async function MePage({
           homepage: homeProfile ? (
             <MyHomePagePanel
               posts={homePosts.items}
-              permissions={{ canPostImages: fullUser.buddyPostImageAllowed, canMentionUsers: fullUser.buddyPostMentionAllowed, canPostLinks: fullUser.buddyPostLinkAllowed }}
+              permissions={{ canPostImages: fullUser.buddyPostImageAllowed, canMentionUsers: fullUser.buddyPostMentionAllowed, canPostLinks: fullUser.buddyPostLinkAllowed, isMuted: Boolean(fullUser.buddyMutedAt) }}
               profile={homeProfile}
               profileStatus={query?.profile}
             />
@@ -731,16 +732,17 @@ function HomePostCard({ post, permissions }: { post: ProfilePost; permissions: B
       getDateLabel={formatDateTime}
       id={`post-${post.id}`}
       post={post as SocialPostNode}
-      renderActions={(targetPost) => <HomePostActions post={targetPost} />}
+      renderActions={(targetPost) => <HomePostActions post={targetPost} muted={permissions.isMuted} />}
     />
   );
 }
 
-function HomePostActions({ post }: { post: SocialPostNode }) {
+function HomePostActions({ post, muted }: { post: SocialPostNode; muted: boolean }) {
   return (
     <SocialPostActions
       canLike={post.canLike}
       canRepost={post.canRepost}
+      muted={muted}
       initialLikeCount={post.likeCount}
       initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}

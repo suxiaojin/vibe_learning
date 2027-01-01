@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { BuddyError } from "@/lib/buddies";
 import { deleteAiStudyObject, uploadAiStudyObject } from "@/lib/ai-study-storage";
 import { detectAvatarContentType } from "@/lib/avatar-storage";
-import { buddyPostImageLimit, buddyPostImageMaxBytes, buddyPostMentionLimit, hasBuddyPostMention } from "@/lib/buddy-post-rich-content";
+import { buddyPostImageLimit, buddyPostImageMaxBytes, buddyPostMentionLimit, buddyPostMutedMessage, hasBuddyPostMention, type BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 import { prisma } from "@/lib/prisma";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
 import { canUseBuddyPostLinks } from "@/lib/buddy-post-content";
@@ -30,13 +30,29 @@ export function serializeBuddyPostExtras(post: { images: { id: string; width: nu
 }
 
 export async function getBuddyPostPermissions(userId: string, db: Prisma.TransactionClient = prisma) {
-  const user = await db.user.findFirst({ where: { id: userId, role: "student", status: "active" }, select: { buddyPostImageAllowed: true, buddyPostMentionAllowed: true, buddyPostLinkAllowed: true } });
-  return { canPostImages: Boolean(user?.buddyPostImageAllowed), canMentionUsers: Boolean(user?.buddyPostMentionAllowed), canPostLinks: Boolean(user?.buddyPostLinkAllowed) };
+  const user = await db.user.findFirst({ where: { id: userId, role: "student", status: "active" }, select: { buddyPostImageAllowed: true, buddyPostMentionAllowed: true, buddyPostLinkAllowed: true, buddyMutedAt: true } });
+  return { canPostImages: Boolean(user?.buddyPostImageAllowed), canMentionUsers: Boolean(user?.buddyPostMentionAllowed), canPostLinks: Boolean(user?.buddyPostLinkAllowed), isMuted: Boolean(user?.buddyMutedAt) };
+}
+
+export function assertBuddyPostNotMuted(permissions: BuddyPostPermissions) {
+  if (permissions.isMuted) throw new BuddyError("BUDDY_POST_MUTED", buddyPostMutedMessage, 403);
+}
+
+export async function setBuddyPostMuted(studentId: string, muted: boolean) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${studentId} FOR UPDATE`;
+    const user = await tx.user.findFirst({ where: { id: studentId, role: "student" }, select: { buddyMutedAt: true } });
+    if (!user) throw new BuddyError("SOCIAL_PROFILE_NOT_FOUND", "用户不存在。", 404);
+    const buddyMutedAt = muted ? user.buddyMutedAt ?? new Date() : null;
+    if (Boolean(user.buddyMutedAt) !== muted) await tx.user.update({ where: { id: studentId }, data: { buddyMutedAt } });
+    return { buddyMutedAt };
+  });
 }
 
 export async function assertBuddyPostLinksAllowed(tx: Prisma.TransactionClient, authorId: string, content: string, previousContent = "") {
   await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
   const permissions = await getBuddyPostPermissions(authorId, tx);
+  assertBuddyPostNotMuted(permissions);
   if (!canUseBuddyPostLinks(content, permissions.canPostLinks, previousContent)) throw new BuddyError("BUDDY_POST_LINK_NOT_ALLOWED", "你暂未获得超链接发布权限。", 403);
 }
 
@@ -99,7 +115,9 @@ export async function deleteBuddyPostObjects(keys: string[]) {
 
 export async function storeBuddyPostImages(authorId: string, files: File[] = [], comment = false) {
   if (!files.length) return [];
-  if (!(await getBuddyPostPermissions(authorId)).canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
+  const permissions = await getBuddyPostPermissions(authorId);
+  assertBuddyPostNotMuted(permissions);
+  if (!permissions.canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
   if (files.length > buddyPostImageLimit) throw new BuddyError("BUDDY_POST_IMAGE_LIMIT", `每条${comment ? "评论" : "帖子"}最多上传 9 张图片。`);
   const stored: StoredImage[] = [];
   try {
@@ -129,6 +147,7 @@ export async function saveBuddyPostExtras(tx: Prisma.TransactionClient, authorId
   // Serialize against permission changes and guarantee all new capabilities are still authorized at commit.
   await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
   const permissions = await getBuddyPostPermissions(authorId, tx);
+  assertBuddyPostNotMuted(permissions);
   if (!canUseBuddyPostLinks(content, permissions.canPostLinks, options.previousContent)) throw new BuddyError("BUDDY_POST_LINK_NOT_ALLOWED", "你暂未获得超链接发布权限。", 403);
   if (uploaded.length && !permissions.canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
   const existing = await tx.buddyPostImage.findMany({ where: { postId }, orderBy: { position: "asc" } });

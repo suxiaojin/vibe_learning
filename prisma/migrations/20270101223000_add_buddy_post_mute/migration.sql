@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "buddyMutedAt" TIMESTAMP(3);

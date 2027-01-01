@@ -12,7 +12,7 @@ import { BuddyPostText } from "@/components/collapsible-post-text";
 import type { BuddyCommentSort, listBuddyPostComments } from "@/lib/buddy-post-comments";
 import { getBuddyCommentValidationIssue } from "@/lib/buddy-post-content";
 import type { FeedPost } from "@/components/buddy-feed-load-more";
-import { defaultBuddyPostPermissions } from "@/lib/buddy-post-rich-content";
+import { buddyPostMutedMessage, defaultBuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 
 type CommentPage = Awaited<ReturnType<typeof listBuddyPostComments>>;
 type Comment = CommentPage["items"][number];
@@ -49,8 +49,8 @@ async function requestData<T>(url: string, init?: RequestInit): Promise<T> {
   return payload.data;
 }
 
-export function BuddyPostComments({ postId, initialCount, guest = false, enabled = true, focusCommentId, defaultOpen = false, canRepost = true, repostedByMe = false }: {
-  postId: string; initialCount: number; guest?: boolean; enabled?: boolean; focusCommentId?: string; defaultOpen?: boolean; canRepost?: boolean; repostedByMe?: boolean;
+export function BuddyPostComments({ postId, initialCount, guest = false, enabled = true, focusCommentId, defaultOpen = false, canRepost = true, repostedByMe = false, initialMuted = false }: {
+  postId: string; initialCount: number; guest?: boolean; enabled?: boolean; focusCommentId?: string; defaultOpen?: boolean; canRepost?: boolean; repostedByMe?: boolean; initialMuted?: boolean;
 }) {
   const panelId = useId();
   const headingId = `${panelId}-heading`;
@@ -68,7 +68,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
   const [interacting, setInteracting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; tone: "error" | "success" } | null>(null);
   const [content, setContent] = useState("");
-  const [permissions, setPermissions] = useState(defaultBuddyPostPermissions);
+  const [permissions, setPermissions] = useState({ ...defaultBuddyPostPermissions, isMuted: initialMuted });
   const [publishToCircle, setPublishToCircle] = useState(false);
   const [knownReposted, setKnownReposted] = useState(repostedByMe);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -104,6 +104,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
 
   useEffect(() => { setCount(initialCount); }, [initialCount]);
   useEffect(() => { setKnownReposted(repostedByMe); }, [repostedByMe]);
+  useEffect(() => { setPermissions((current) => ({ ...current, isMuted: initialMuted })); }, [initialMuted]);
 
   useEffect(() => {
     function update(event: Event) {
@@ -264,7 +265,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pendingRef.current || guest) return;
+    if (pendingRef.current || guest || permissions.isMuted) return;
     if (validationIssue) {
       showError(validationIssue.message);
       return;
@@ -294,6 +295,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
       else if (!cursor) requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
     } catch (failure) {
       if (failure instanceof CommentRequestError && failure.code === "BUDDY_COMMENT_REPOST_EXISTS") setKnownReposted(true);
+      if (failure instanceof CommentRequestError && failure.code === "BUDDY_POST_MUTED") setPermissions((current) => ({ ...current, isMuted: true }));
       showError(failure instanceof Error ? failure.message : "发送评论失败。");
     } finally {
       pendingRef.current = false;
@@ -427,6 +429,8 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
                   <p className="text-sm font-medium text-slate-500">登录后参与评论</p>
                   <a className="primary-button min-h-10 rounded-xl px-4 text-sm" href={`/login?returnTo=${encodeURIComponent(`/buddy-circle/posts/${postId}`)}`}>登录</a>
                 </div>
+              ) : permissions.isMuted ? (
+                <p className="rounded-xl bg-coral/10 px-4 py-3 text-sm font-medium text-coral" role="status">{buddyPostMutedMessage}</p>
               ) : (
                 <form className="rounded-2xl border border-slate-200 bg-slate-50/60 p-2.5 transition focus-within:border-teal/50 sm:p-3" onSubmit={submit}>
                   <textarea

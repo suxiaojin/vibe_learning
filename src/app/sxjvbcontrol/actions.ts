@@ -17,6 +17,9 @@ import {
 } from "@/lib/ai-server-settings";
 import { requireAdmin } from "@/lib/auth";
 import { normalizeAdminModuleHref } from "@/lib/admin-modules";
+import { formatBuddyError } from "@/lib/buddies";
+import { setBuddyPostPinned } from "@/lib/buddy-posts";
+import { setBuddyPostMuted } from "@/lib/buddy-post-extras";
 import { deleteStudentAccountByAdmin, StudentDeletionError } from "@/lib/admin-student-deletion";
 import { getDiamondRuleDefinition, maxDiamondRuleAmount } from "@/lib/diamond-rules";
 import { isHenanThreeYearEnglish } from "@/lib/henan-english-past-exams";
@@ -1015,6 +1018,25 @@ export async function updateStudentBuddyPostPermissions(formData: FormData) {
   redirect(appendAdminStudentsMessage(returnTo, "notice", "一起上岸发帖权限已保存"));
 }
 
+export async function updateStudentMuteStatus(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const returnTo = getAdminStudentsReturnTo(formData);
+  const muted = formData.get("muted") === "true";
+  try {
+    await setBuddyPostMuted(id, muted);
+  } catch (error) {
+    const buddyError = formatBuddyError(error);
+    if (!buddyError) throw error;
+    redirect(appendAdminStudentsMessage(returnTo, "error", buddyError.message));
+  }
+  revalidatePath("/sxjvbcontrol/students");
+  revalidatePath(`/sxjvbcontrol/students/${id}`);
+  revalidatePath("/buddy-circle");
+  revalidatePath("/me");
+  redirect(appendAdminStudentsMessage(returnTo, "notice", muted ? "用户已禁言" : "已解除用户禁言"));
+}
+
 export async function toggleStudentAccountStatus(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") || "");
@@ -1186,6 +1208,24 @@ export async function updateStudentAdminRemark(formData: FormData) {
   redirect(appendAdminStudentsMessage(returnTo, "notice", "后台备注已保存"));
 }
 
+export async function updateStudentPostPin(formData: FormData) {
+  await requireAdmin();
+  const studentId = String(formData.get("studentId") || "");
+  const postId = String(formData.get("postId") || "");
+  const returnTo = getAdminStudentsReturnTo(formData);
+  const pinned = formData.get("pinned") === "true";
+  try {
+    await setBuddyPostPinned(studentId, postId, pinned);
+  } catch (error) {
+    const buddyError = formatBuddyError(error);
+    if (!buddyError) throw error;
+    redirect(appendAdminStudentsMessage(returnTo, "error", buddyError.message));
+  }
+  revalidatePath(`/sxjvbcontrol/students/${studentId}`);
+  revalidatePath("/buddy-circle");
+  redirect(appendAdminStudentsMessage(returnTo, "notice", pinned ? "帖子已置顶" : "已取消帖子置顶"));
+}
+
 export async function deleteStudentPost(formData: FormData) {
   await requireAdmin();
   const studentId = String(formData.get("studentId") || "");
@@ -1202,7 +1242,7 @@ export async function deleteStudentPost(formData: FormData) {
       authorId: studentId,
       deletedAt: null
     },
-    data: { deletedAt: new Date() }
+    data: { deletedAt: new Date(), pinnedAt: null }
   });
 
   revalidatePath("/sxjvbcontrol/students");

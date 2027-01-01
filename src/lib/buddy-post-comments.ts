@@ -4,7 +4,7 @@ import { getBuddyCommentValidationIssue, normalizeBuddyCommentText } from "@/lib
 import { saveBuddyRepost } from "@/lib/buddy-post-reposts";
 import { prisma } from "@/lib/prisma";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
-import { buddyCommentExtrasSelect, deleteBuddyPostObjects, getBuddyPostPermissions, resolveBuddyMentionTargets, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput, type StoredImage } from "@/lib/buddy-post-extras";
+import { assertBuddyPostNotMuted, buddyCommentExtrasSelect, deleteBuddyPostObjects, getBuddyPostPermissions, resolveBuddyMentionTargets, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput, type StoredImage } from "@/lib/buddy-post-extras";
 import { defaultBuddyPostPermissions, hasBuddyPostMention } from "@/lib/buddy-post-rich-content";
 
 const pageSize = 10;
@@ -135,6 +135,7 @@ function normalizeComment(input: unknown, hasImages: boolean, canPostLinks: bool
 export async function createBuddyPostComment(authorId: string, postId: string, input: unknown, options?: { publishToCircle?: boolean; allowExistingRepostUpdate?: boolean; extras?: BuddyPostExtrasInput }) {
   const extras = options?.extras ?? {};
   const permissions = await getBuddyPostPermissions(authorId);
+  assertBuddyPostNotMuted(permissions);
   const content = normalizeComment(input, Boolean(extras.files?.length), permissions.canPostLinks);
   const mentionIds = extras.mentionIds ?? [];
   if (mentionIds.length && !permissions.canMentionUsers) throw new BuddyError("BUDDY_POST_MENTION_FORBIDDEN", "你暂未获得 @ 用户权限。", 403);
@@ -158,6 +159,7 @@ export async function createBuddyPostComment(authorId: string, postId: string, i
 
     await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
     const currentPermissions = await getBuddyPostPermissions(authorId, tx);
+    assertBuddyPostNotMuted(currentPermissions);
     normalizeComment(content, Boolean(uploaded.length), currentPermissions.canPostLinks);
     if (uploaded.length && !currentPermissions.canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
     if (mentionIds.length && !currentPermissions.canMentionUsers) throw new BuddyError("BUDDY_POST_MENTION_FORBIDDEN", "你暂未获得 @ 用户权限。", 403);

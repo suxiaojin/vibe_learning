@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Pin } from "lucide-react";
 import { BuddyShareCardView } from "@/components/buddy-share-card";
 import { CollapsiblePostText } from "@/components/collapsible-post-text";
 import { BuddyPostImages } from "@/components/buddy-post-images";
@@ -99,6 +100,7 @@ export function SocialPostCard({
   getDateLabel,
   id,
   post,
+  pinned = false,
   renderActions
 }: {
   actionMenu?: ReactNode;
@@ -107,6 +109,7 @@ export function SocialPostCard({
   getDateLabel: (value: Date | string) => string;
   id?: string;
   post: SocialPostNode;
+  pinned?: boolean;
   renderActions?: (post: SocialPostNode) => ReactNode;
 }) {
   return (
@@ -118,6 +121,7 @@ export function SocialPostCard({
       className={className}
       embedded={embedded}
       id={id}
+      pinned={pinned}
     >
       {post.type === "original" ? (
             <SocialPostBody content={post.content} sharePayload={post.sharePayload} images={post.images} mentions={post.mentions} />
@@ -137,16 +141,17 @@ export function SocialPostCard({
   );
 }
 
-export function SocialPostFrame({ actionMenu, actions, author, avatar, children, className, embedded = false, id }: {
+export function SocialPostFrame({ actionMenu, actions, author, avatar, children, className, embedded = false, id, pinned = false }: {
   actionMenu?: ReactNode; actions?: ReactNode; author: ReactNode; avatar: ReactNode; children: ReactNode;
   className?: string; embedded?: boolean; id?: string;
+  pinned?: boolean;
 }) {
   return (
     <article id={id} className={cn(embedded ? "scroll-mt-6 p-4 transition-colors target:bg-sky-50/70 sm:p-5" : "surface-card p-4 sm:p-5", className)}>
       <div className="flex min-w-0 items-start gap-3 sm:gap-4">
         {avatar}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start justify-between gap-2 sm:gap-3">{author}{actionMenu}</div>
+          <div className="flex min-w-0 items-start justify-between gap-2 sm:gap-3">{author}{pinned ? <div className="flex shrink-0 items-center gap-1.5"><span className="inline-flex items-center gap-1 rounded-md bg-teal/10 px-2 py-1 text-xs font-semibold text-teal"><Pin aria-hidden="true" size={13} />置顶</span>{actionMenu}</div> : actionMenu}</div>
           {children}
           {actions ? <div className="mt-4 border-t border-slate-100 pt-4">{actions}</div> : null}
         </div>

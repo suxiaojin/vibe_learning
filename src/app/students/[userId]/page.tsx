@@ -83,7 +83,7 @@ export default async function StudentProfilePage({
                   getDateLabel={formatDateTime}
                   id={`post-${post.id}`}
                   post={post as SocialPostNode}
-                  renderActions={renderPostActions}
+                  renderActions={(target) => renderPostActions(target, Boolean(currentUser?.buddyMutedAt))}
                 />
               ))}
             </div>
@@ -159,11 +159,12 @@ function ProfileAction({ profile }: { profile: SocialProfile }) {
   );
 }
 
-function renderPostActions(post: SocialPostNode) {
+function renderPostActions(post: SocialPostNode, muted: boolean) {
   return (
     <SocialPostActions
       canLike={post.canLike}
       canRepost={post.canRepost}
+      muted={muted}
       initialLikeCount={post.likeCount}
       initialCommentCount={post.commentCount}
       initialLiked={post.likedByMe}

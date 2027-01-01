@@ -21,6 +21,8 @@ import {
   Medal,
   MessageSquare,
   Percent,
+  Pin,
+  PinOff,
   Phone,
   Plus,
   ShieldCheck,
@@ -28,7 +30,7 @@ import {
   Trophy
 } from "lucide-react";
 import { notFound } from "next/navigation";
-import { addStudentDiamonds, deleteStudentPost, resetStudentPassword, toggleStudentAccountStatus, updateStudentAdminRemark, updateStudentBuddyPostPermissions } from "@/app/sxjvbcontrol/actions";
+import { addStudentDiamonds, deleteStudentPost, resetStudentPassword, toggleStudentAccountStatus, updateStudentAdminRemark, updateStudentBuddyPostPermissions, updateStudentMuteStatus, updateStudentPostPin } from "@/app/sxjvbcontrol/actions";
 import { requireAdmin } from "@/lib/auth";
 import { listProfileBuddyPosts } from "@/lib/buddy-posts";
 import { prisma } from "@/lib/prisma";
@@ -153,6 +155,7 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
       buddyPostImageAllowed: true,
       buddyPostMentionAllowed: true,
       buddyPostLinkAllowed: true,
+      buddyMutedAt: true,
       studentProfile: {
         select: {
           nickname: true,
@@ -311,16 +314,25 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="truncate text-xl font-black text-ink">用户：{nickname}</h1>
               <StatusBadge status={student.status} />
+              {student.buddyMutedAt && <span className="rounded-full bg-coral/10 px-2.5 py-1 text-xs font-semibold text-coral">已禁言</span>}
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-500">{student.username}</p>
           </div>
         </div>
 
-        <form action={toggleStudentAccountStatus}>
-          <input type="hidden" name="id" value={student.id} />
-          <input type="hidden" name="returnTo" value={returnTo} />
-          <button className="secondary-button" type="submit">{student.status === "disabled" ? "启用账号" : "禁用账号"}</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={updateStudentMuteStatus}>
+            <input type="hidden" name="id" value={student.id} />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <input type="hidden" name="muted" value={student.buddyMutedAt ? "false" : "true"} />
+            <button className={cn("secondary-button", student.buddyMutedAt ? "!text-teal" : "!text-coral")} type="submit">{student.buddyMutedAt ? "解除禁言" : "禁言"}</button>
+          </form>
+          <form action={toggleStudentAccountStatus}>
+            <input type="hidden" name="id" value={student.id} />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <button className="secondary-button" type="submit">{student.status === "disabled" ? "启用账号" : "禁用账号"}</button>
+          </form>
+        </div>
       </header>
 
       <nav className="flex gap-8 border-b border-slate-200 text-sm font-bold text-slate-600" aria-label="学生详情导航">
@@ -852,8 +864,19 @@ function UserPostCard({ post, returnTo, studentId }: { post: ProfilePost; return
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-black text-slate-500">
             {postLabel}
           </span>
+          {post.pinnedAt && <span className="inline-flex items-center gap-1 rounded-full bg-teal/10 px-2 py-0.5 text-xs font-semibold text-teal"><Pin size={12} />已置顶</span>}
         </div>
         {isOwnPost ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <form action={updateStudentPostPin}>
+              <input name="studentId" type="hidden" value={studentId} />
+              <input name="postId" type="hidden" value={post.id} />
+              <input name="returnTo" type="hidden" value={returnTo} />
+              <input name="pinned" type="hidden" value={post.pinnedAt ? "false" : "true"} />
+              <button type="submit" title={post.pinnedAt ? "取消置顶" : "在一起上岸发现页置顶"} className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-teal transition hover:bg-teal/10">
+                {post.pinnedAt ? <PinOff size={15} /> : <Pin size={15} />}{post.pinnedAt ? "取消置顶" : "置顶"}
+              </button>
+            </form>
           <details className="relative shrink-0">
             <summary
               aria-label="删除帖子"
@@ -871,6 +894,7 @@ function UserPostCard({ post, returnTo, studentId }: { post: ProfilePost; return
               </button>
             </form>
           </details>
+          </div>
         ) : null}
       </div>
       {post.type === "original" ? (

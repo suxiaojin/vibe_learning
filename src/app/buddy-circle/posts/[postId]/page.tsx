@@ -37,6 +37,7 @@ export default async function BuddyPostDetailPage({ params, searchParams }: {
           renderActions={(target) => <SocialPostActions
             canLike={target.canLike}
             canRepost={target.canRepost}
+            muted={Boolean(user?.buddyMutedAt)}
             initialLikeCount={target.likeCount}
             initialCommentCount={target.commentCount}
             initialLiked={target.likedByMe}
@@ -52,7 +53,7 @@ export default async function BuddyPostDetailPage({ params, searchParams }: {
               username: target.author.username
             } : undefined}
           />}
-        /> : guestPost && <GuestBuddyFeed initial={{ items: [guestPost], nextCursor: null }} defaultCommentsOpen={view !== "post" || Boolean(commentId)} focusCommentId={commentId} />}
+        /> : guestPost && <GuestBuddyFeed initial={{ pinnedItems: [], items: [guestPost], nextCursor: null }} defaultCommentsOpen={view !== "post" || Boolean(commentId)} focusCommentId={commentId} />}
       </div>
     </StudentPageShell>
   );

@@ -7,7 +7,7 @@ import { BuddyEmojiPicker } from "@/components/buddy-emoji-picker";
 import { useAutoGrowTextarea } from "@/components/use-auto-grow-textarea";
 import { canUseBuddyPostLinks } from "@/lib/buddy-post-content";
 import { BuddyPostDraftControls, BuddyPostDraftPreviews, useBuddyPostDraftExtras } from "@/components/buddy-post-draft-extras";
-import type { BuddyPostImageDto, BuddyPostMentionDto, BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
+import { buddyPostMutedMessage, type BuddyPostImageDto, type BuddyPostMentionDto, type BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 
 export function HomePostEditButton({ postId, initialContent, initialImages, initialMentions, permissions }: { postId: string; initialContent: string; initialImages: BuddyPostImageDto[]; initialMentions: BuddyPostMentionDto[]; permissions: BuddyPostPermissions }) {
   const router = useRouter();
@@ -42,6 +42,7 @@ export function HomePostEditButton({ postId, initialContent, initialImages, init
   }, [error]);
 
   function showEditor() {
+    if (permissions.isMuted) return;
     setContent(initialContent);
     draft.reset(initialImages, initialMentions);
     setPickerOpen(false);
@@ -81,6 +82,7 @@ export function HomePostEditButton({ postId, initialContent, initialImages, init
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || (content === initialContent && !draft.changed)) return;
+    if (permissions.isMuted) { setError({ message: buddyPostMutedMessage }); return; }
     if (!canUseBuddyPostLinks(content, permissions.canPostLinks, initialContent)) {
       setError({ message: "你暂未获得超链接发布权限。" });
       return;
@@ -105,7 +107,7 @@ export function HomePostEditButton({ postId, initialContent, initialImages, init
 
   return (
     <>
-      <button ref={triggerRef} aria-label="编辑帖子" title="编辑帖子" className="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-teal/10 hover:text-teal focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal" type="button" onClick={showEditor}><Pencil size={17} /></button>
+      <button ref={triggerRef} aria-label="编辑帖子" title={permissions.isMuted ? buddyPostMutedMessage : "编辑帖子"} disabled={permissions.isMuted} className="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-teal/10 hover:text-teal focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-40" type="button" onClick={showEditor}><Pencil size={17} /></button>
       {open && (
         <dialog ref={dialogRef} aria-labelledby={headingId} className="fixed inset-0 m-auto max-h-none w-[calc(100%-2rem)] max-w-[660px] overflow-visible border-0 bg-transparent p-0 text-ink backdrop:bg-slate-950/45" onClick={(event) => { if (event.target === event.currentTarget) closeEditor(); }} onCancel={(event) => { event.preventDefault(); if (pickerOpen) setPickerOpen(false); else closeEditor(); }}>
           <form onSubmit={save} className="flex h-[min(78dvh,560px)] flex-col overflow-hidden rounded-[24px] bg-white shadow-2xl">
