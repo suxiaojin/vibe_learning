@@ -126,6 +126,7 @@ export function getUserEventNotificationTitle(type: UserEventNotificationType) {
     buddy_post_commented: "动态收到评论",
     buddy_post_comment_liked: "评论被点赞",
     buddy_post_mentioned: "动态中被 @",
+    buddy_comment_mentioned: "评论中被 @",
     social_followed: "新增关注"
   };
   return titleByType[type];
@@ -145,6 +146,7 @@ export function getUserEventNotificationText(input: {
     buddy_post_commented: `${actor} 评论了你的动态`,
     buddy_post_comment_liked: `${actor} 点赞了你的评论`,
     buddy_post_mentioned: `${actor} 在动态中提及了你`,
+    buddy_comment_mentioned: `${actor} 在评论中提及了你`,
     social_followed: `${actor} 关注了你`
   };
   return textByType[input.type];

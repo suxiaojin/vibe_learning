@@ -1,14 +1,18 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Check, Heart, Loader2, MessageCircle, Send, Trash2, UserCheck, UserPlus, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from "react";
 import { BuddyEmojiPicker } from "@/components/buddy-emoji-picker";
 import { GuestLoginButton } from "@/components/guest-login-reminder";
 import { SocialAvatar } from "@/components/social-post-card";
 import { useAutoGrowTextarea } from "@/components/use-auto-grow-textarea";
+import { BuddyPostDraftControls, BuddyPostDraftPreviews, useBuddyPostDraftExtras } from "@/components/buddy-post-draft-extras";
+import { BuddyPostImages } from "@/components/buddy-post-images";
+import { BuddyPostText } from "@/components/collapsible-post-text";
 import type { BuddyCommentSort, listBuddyPostComments } from "@/lib/buddy-post-comments";
 import { getBuddyCommentValidationIssue } from "@/lib/buddy-post-content";
 import type { FeedPost } from "@/components/buddy-feed-load-more";
+import { defaultBuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 
 type CommentPage = Awaited<ReturnType<typeof listBuddyPostComments>>;
 type Comment = CommentPage["items"][number];
@@ -23,7 +27,6 @@ type CommentChange = {
 const changedEvent = "vibe:buddy-comments-changed";
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Shanghai", hour12: false });
 const quickEmojis = ["😊", "👍", "💪", "🎉", "❤️"];
-const textOnlyMessage = "评论仅支持文字和表情，不能添加图片、文件、音频或视频。";
 
 class CommentRequestError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -65,6 +68,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
   const [interacting, setInteracting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; tone: "error" | "success" } | null>(null);
   const [content, setContent] = useState("");
+  const [permissions, setPermissions] = useState(defaultBuddyPostPermissions);
   const [publishToCircle, setPublishToCircle] = useState(false);
   const [knownReposted, setKnownReposted] = useState(repostedByMe);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -77,7 +81,8 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
   const pendingRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   const endpoint = `/api/buddy-posts/${postId}/comments`;
-  const validationIssue = getBuddyCommentValidationIssue(content);
+  const draft = useBuddyPostDraftExtras({ permissions, textareaRef, content, setContent: updateContent, onError: showError, subject: "评论" });
+  const validationIssue = getBuddyCommentValidationIssue(content, { hasImages: draft.images.length > 0, canPostLinks: permissions.canPostLinks });
   useAutoGrowTextarea(textareaRef, content, open && enabled && !guest);
 
   useEffect(() => {
@@ -92,7 +97,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
 
   function updateContent(value: string) {
     setContent(value);
-    const issue = getBuddyCommentValidationIssue(value);
+    const issue = getBuddyCommentValidationIssue(value, { hasImages: draft.images.length > 0, canPostLinks: permissions.canPostLinks });
     if (issue && issue.code !== "BUDDY_COMMENT_EMPTY") showError(issue.message);
     else setFeedback(null);
   }
@@ -182,6 +187,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
   function closeComments() {
     if (closeTimerRef.current !== null) return;
     setPickerOpen(false);
+    draft.closeMention();
     setPublishToCircle(false);
     setFeedback(null);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -211,6 +217,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
         setFocused(data.focused);
       }
       setCount(data.count);
+      setPermissions(data.permissions ?? defaultBuddyPostPermissions);
       setCursor(data.nextCursor);
       setLoaded(true);
     } catch (failure) {
@@ -243,31 +250,16 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
     const start = textarea?.selectionStart ?? content.length;
     const end = textarea?.selectionEnd ?? content.length;
     const next = `${content.slice(0, start)}${emoji}${content.slice(end)}`;
-    if (getBuddyCommentValidationIssue(next)?.code === "BUDDY_COMMENT_TOO_LONG") {
+    if (getBuddyCommentValidationIssue(next, { canPostLinks: permissions.canPostLinks, hasImages: draft.images.length > 0 })?.code === "BUDDY_COMMENT_TOO_LONG") {
       showError("评论最多 300 字，请删减后发布。");
       return;
     }
     updateContent(next);
+    draft.closeMention();
     requestAnimationFrame(() => {
       textarea?.focus();
       textarea?.setSelectionRange(start + emoji.length, start + emoji.length);
     });
-  }
-
-  function rejectNonTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const clipboard = event.clipboardData;
-    if (clipboard.files.length || Array.from(clipboard.items).some((item) => item.kind === "file") ||
-      (clipboard.types.length > 0 && !clipboard.types.includes("text/plain"))) {
-      event.preventDefault();
-      showError(textOnlyMessage);
-    }
-  }
-
-  function rejectNonTextDrop(event: DragEvent<HTMLTextAreaElement>) {
-    if (event.dataTransfer.files.length || event.dataTransfer.types.includes("Files") || !event.dataTransfer.types.includes("text/plain")) {
-      event.preventDefault();
-      showError(textOnlyMessage);
-    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -285,7 +277,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
     setFeedback(null);
     try {
       const data = await requestData<{ comment: Comment; count: number; repost: { id: string; repostCount: number } | null; sharedPost?: FeedPost | null }>(endpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content, publishToCircle: willRepost, allowExistingRepostUpdate: willUpdateRepost })
+        method: "POST", ...draft.requestBody(false, { publishToCircle: willRepost, allowExistingRepostUpdate: willUpdateRepost })
       });
       publishChange({ count: data.count, added: data.comment });
       if (data.repost) {
@@ -294,6 +286,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
         if (data.sharedPost) window.dispatchEvent(new CustomEvent<FeedPost>("buddy-post-created", { detail: data.sharedPost }));
       }
       setContent("");
+      draft.reset();
       setPickerOpen(false);
       setPublishToCircle(false);
       setFeedback({ tone: "success", message: data.repost ? "评论及转帖已发布到一起上岸。" : "评论已发布。" });
@@ -385,6 +378,7 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
           onCancel={(event) => {
             event.preventDefault();
             if (pickerOpen) setPickerOpen(false);
+            else if (draft.query) draft.closeMention();
             else closeComments();
           }}
         >
@@ -444,14 +438,16 @@ export function BuddyPostComments({ postId, initialCount, guest = false, enabled
                     placeholder="分享你的想法，互相鼓励…"
                     rows={2}
                     value={content}
-                    onChange={(event) => updateContent(event.target.value)}
-                    onPaste={rejectNonTextPaste}
+                    onChange={(event) => { updateContent(event.target.value); draft.updateMentionQuery(event.target.value, event.target.selectionStart); }}
+                    onPaste={draft.onPaste}
                     onDragOver={(event) => { if (event.dataTransfer.types.includes("Files") || !event.dataTransfer.types.includes("text/plain")) event.preventDefault(); }}
-                    onDrop={rejectNonTextDrop}
+                    onDrop={draft.onDrop}
                   />
+                  <BuddyPostDraftPreviews draft={draft} disabled={submitting} />
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2">
                       <BuddyEmojiPicker placement="top" disabled={submitting} open={pickerOpen} onOpenChange={setPickerOpen} onSelect={insertEmoji} />
+                      <BuddyPostDraftControls draft={draft} disabled={submitting} />
                       <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
                       {quickEmojis.map((emoji) => <button key={emoji} aria-label={`插入表情 ${emoji}`} className="grid size-8 place-items-center rounded-lg text-lg transition hover:bg-teal/10 disabled:opacity-50 sm:size-9 sm:text-xl" disabled={submitting} type="button" onClick={() => insertEmoji(emoji)}>{emoji}</button>)}
                     </div>
@@ -493,7 +489,8 @@ function CommentRow({ comment, rowRef, highlighted = false, guest, busy, onRemov
           </div>
           {!guest && comment.canDelete && <button aria-label="删除评论" title="删除评论" className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-coral/10 hover:text-coral disabled:opacity-50" type="button" disabled={busy} onClick={() => void onRemove(comment.id)}><Trash2 size={16} /></button>}
         </div>
-        <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-7 text-slate-700">{comment.content}</p>
+        {comment.content && <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-7 text-slate-700"><BuddyPostText content={comment.content} mentions={comment.mentions} /></p>}
+        {comment.images?.length > 0 && <div className="mt-2 max-w-[360px]"><BuddyPostImages images={comment.images} /></div>}
         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <time className="text-xs text-slate-400" dateTime={comment.createdAt}>{dateFormat.format(new Date(comment.createdAt))}</time>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">

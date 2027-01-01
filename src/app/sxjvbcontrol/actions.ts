@@ -1006,7 +1006,8 @@ export async function updateStudentBuddyPostPermissions(formData: FormData) {
   const returnTo = getAdminStudentsReturnTo(formData);
   await prisma.user.updateMany({ where: { id, role: "student" }, data: {
     buddyPostImageAllowed: formData.get("allowImages") === "on",
-    buddyPostMentionAllowed: formData.get("allowMentions") === "on"
+    buddyPostMentionAllowed: formData.get("allowMentions") === "on",
+    buddyPostLinkAllowed: formData.get("allowLinks") === "on"
   } });
   revalidatePath(`/sxjvbcontrol/students/${id}`);
   revalidatePath("/buddy-circle");

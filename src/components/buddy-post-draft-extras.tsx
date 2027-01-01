@@ -3,6 +3,7 @@
 import { AtSign, ImagePlus, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { buddyPostImageLimit, buddyPostImageMaxBytes, buddyPostMentionLimit, hasBuddyPostMention, type BuddyPostImageDto, type BuddyPostMentionDto, type BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
+import { findBuddyPostLinkTokens } from "@/lib/buddy-post-content";
 
 type DraftImage = { id: string; url: string; file?: File };
 type MentionOption = BuddyPostMentionDto & { avatarImage?: string | null };
@@ -10,7 +11,7 @@ type MentionQuery = { start: number; end: number; keyword: string };
 
 const acceptedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 
-export function useBuddyPostDraftExtras({ permissions, textareaRef, content, setContent, onError, initialImages = [], initialMentions = [] }: {
+export function useBuddyPostDraftExtras({ permissions, textareaRef, content, setContent, onError, initialImages = [], initialMentions = [], subject = "帖子" }: {
   permissions: BuddyPostPermissions;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   content: string;
@@ -18,6 +19,7 @@ export function useBuddyPostDraftExtras({ permissions, textareaRef, content, set
   onError: (message: string) => void;
   initialImages?: BuddyPostImageDto[];
   initialMentions?: BuddyPostMentionDto[];
+  subject?: "帖子" | "评论";
 }) {
   const [images, setImages] = useState<DraftImage[]>(initialImages);
   const [mentions, setMentions] = useState<BuddyPostMentionDto[]>(initialMentions);
@@ -61,7 +63,7 @@ export function useBuddyPostDraftExtras({ permissions, textareaRef, content, set
 
   function addFiles(files: File[]) {
     if (!permissions.canPostImages) return onError("你暂未获得图片发布权限。");
-    if (images.length + files.length > buddyPostImageLimit) return onError("每条帖子最多上传 9 张图片。");
+    if (images.length + files.length > buddyPostImageLimit) return onError(`每条${subject}最多上传 9 张图片。`);
     if (files.some((file) => !acceptedImageTypes.includes(file.type))) return onError("图片仅支持 JPG、PNG、WebP。");
     if (files.some((file) => !file.size || file.size > buddyPostImageMaxBytes)) return onError("每张图片大小不能超过 5MB。");
     const newImages = files.map((file) => {
@@ -92,7 +94,7 @@ export function useBuddyPostDraftExtras({ permissions, textareaRef, content, set
   function updateMentionQuery(value: string, cursor: number) {
     if (!permissions.canMentionUsers) return;
     const match = /@([^@\s，。！？、；：,.!?;:]{0,40})$/u.exec(value.slice(0, cursor));
-    if (!match || /[A-Za-z0-9_@.-]/.test(value.charAt(match.index - 1))) { setQuery(null); return; }
+    if (!match || /[A-Za-z0-9_@.-]/.test(value.charAt(match.index - 1)) || findBuddyPostLinkTokens(value.slice(0, cursor)).some((link) => match.index >= link.start && match.index < link.end)) { setQuery(null); return; }
     setQuery({ start: match.index, end: cursor, keyword: match[1] });
   }
 
@@ -110,7 +112,7 @@ export function useBuddyPostDraftExtras({ permissions, textareaRef, content, set
   function chooseMention(option: MentionOption) {
     if (!query) return;
     const active = mentions.filter((mention) => hasBuddyPostMention(content, mention.username));
-    if (!active.some((mention) => mention.recipientId === option.recipientId) && active.length >= buddyPostMentionLimit) return onError("每条帖子最多 @ 10 位用户。");
+    if (!active.some((mention) => mention.recipientId === option.recipientId) && active.length >= buddyPostMentionLimit) return onError(`每条${subject}最多 @ 10 位用户。`);
     const token = `@${option.username} `;
     const value = `${content.slice(0, query.start)}${token}${content.slice(query.end)}`;
     const cursor = query.start + token.length;
@@ -125,18 +127,19 @@ export function useBuddyPostDraftExtras({ permissions, textareaRef, content, set
   const keepImageIds = images.filter((image) => !image.file).map((image) => image.id);
   const changed = Boolean(newFiles.length || keepImageIds.join() !== initialImages.map((image) => image.id).join() || activeMentions.map((mention) => mention.recipientId).sort().join() !== initialMentions.map((mention) => mention.recipientId).sort().join());
 
-  function requestBody(edit = false): Pick<RequestInit, "headers" | "body"> {
+  function requestBody(edit = false, options: Record<string, boolean> = {}): Pick<RequestInit, "headers" | "body"> {
     const mentionIds = activeMentions.map((mention) => mention.recipientId);
-    if (!newFiles.length) return { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content, mentionIds, ...(edit ? { keepImageIds } : {}) }) };
+    if (!newFiles.length) return { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content, mentionIds, ...(edit ? { keepImageIds } : {}), ...options }) };
     const form = new FormData();
     form.set("content", content);
     form.set("mentionIds", JSON.stringify(mentionIds));
     if (edit) form.set("keepImageIds", JSON.stringify(keepImageIds));
+    for (const [key, value] of Object.entries(options)) form.set(key, JSON.stringify(value));
     for (const file of newFiles) form.append("images", file);
     return { body: form };
   }
 
-  return { permissions, images, activeMentions, query, results, loading, searchError, fileInput, changed, requestBody, reset, addFiles, removeImage, onPaste, onDrop, updateMentionQuery, insertMentionTrigger, chooseMention, closeMention: () => setQuery(null) };
+  return { permissions, subject, images, activeMentions, query, results, loading, searchError, fileInput, changed, requestBody, reset, addFiles, removeImage, onPaste, onDrop, updateMentionQuery, insertMentionTrigger, chooseMention, closeMention: () => setQuery(null) };
 }
 
 type Draft = ReturnType<typeof useBuddyPostDraftExtras>;
@@ -146,7 +149,7 @@ export function BuddyPostDraftControls({ draft, disabled }: { draft: Draft; disa
   return <>
     {draft.permissions.canPostImages && <>
       <button title="添加图片" aria-label="添加图片" disabled={disabled || draft.images.length >= buddyPostImageLimit} type="button" className={buttonClass} onClick={() => draft.fileInput.current?.click()}><ImagePlus size={21} /></button>
-      <input ref={draft.fileInput} type="file" accept={acceptedImageTypes.join(",")} multiple className="hidden" aria-label="选择帖子图片" disabled={disabled} onChange={(event) => { if (event.target.files) draft.addFiles(Array.from(event.target.files)); event.target.value = ""; }} />
+      <input ref={draft.fileInput} type="file" accept={acceptedImageTypes.join(",")} multiple className="hidden" aria-label={`选择${draft.subject}图片`} disabled={disabled} onChange={(event) => { if (event.target.files) draft.addFiles(Array.from(event.target.files)); event.target.value = ""; }} />
     </>}
     {draft.permissions.canMentionUsers && <button title="@ 用户" aria-label="@ 用户" disabled={disabled} type="button" className={buttonClass} onClick={draft.insertMentionTrigger}><AtSign size={21} /></button>}
   </>;

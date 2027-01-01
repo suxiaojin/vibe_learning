@@ -57,6 +57,7 @@ type BuddyNotification = {
   commentPostVisible: boolean;
   comment: {
     id: string; postId: string; content: string; deletedAt: Date | null;
+    _count: { images: number };
     author: { status: string; blockedUsers: { id: string }[]; blockedBy: { id: string }[] };
   } | null;
   createdAt: Date;
@@ -191,7 +192,7 @@ export default async function NotificationsPage({
         }
       },
       request: true,
-      comment: { select: { id: true, postId: true, content: true, deletedAt: true, author: { select: {
+      comment: { select: { id: true, postId: true, content: true, deletedAt: true, _count: { select: { images: true } }, author: { select: {
         status: true,
         blockedUsers: { where: { blockedId: user.id }, select: { id: true } },
         blockedBy: { where: { blockerId: user.id }, select: { id: true } }
@@ -218,7 +219,7 @@ export default async function NotificationsPage({
     take: pageSize
   });
   const commentPostIds = new Set(notificationRows.flatMap((notification) => (
-    notification.postId && ((notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") && notification.comment && !notification.comment.deletedAt || notification.type === "buddy_post_mentioned" && notification.post?.mentions.length)
+    notification.postId && ((notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked" || notification.type === "buddy_comment_mentioned") && notification.comment && !notification.comment.deletedAt || notification.type === "buddy_post_mentioned" && notification.post?.mentions.length)
       ? [notification.postId] : []
   )));
   const visibleCommentPosts = new Set<string>();
@@ -646,14 +647,16 @@ function BuddyNotificationContent({ notification, userId, currentPage, manageMod
   const actorLabel = `@${notification.actorNicknameSnapshot || "对方"}`;
   const actorProfile = notification.actor?.studentProfile;
 
-  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") {
+  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked" || notification.type === "buddy_comment_mentioned") {
     const likedComment = notification.type === "buddy_post_comment_liked";
+    const mentionedComment = notification.type === "buddy_comment_mentioned";
     const visible = canShowNotificationComment(notification);
     const commentHref = visible ? `/buddy-circle/posts/${notification.postId}?commentId=${notification.comment?.id}` : undefined;
+    const commentPreview = getNotificationCommentPreview(notification);
     return (
       <div className="text-base leading-8 text-slate-700">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 break-words"><BuddyActorLine action={likedComment ? "点赞了你的评论" : "评论了你的动态"} actorId={notification.actorId} avatarColor={actorProfile?.avatarColor} avatarImage={actorProfile?.avatarImage} label={actorLabel} /></div>
+          <div className="min-w-0 flex-1 break-words"><BuddyActorLine action={likedComment ? "点赞了你的评论" : mentionedComment ? "在评论中提及了你" : "评论了你的动态"} actorId={notification.actorId} avatarColor={actorProfile?.avatarColor} avatarImage={actorProfile?.avatarImage} label={actorLabel} /></div>
           {!likedComment && visible && notification.post?.authorId === userId && (
             <form id={`delete-comment-${notification.id}`} className="shrink-0" action={deleteCommentFromNotification}>
               <input name="notificationId" type="hidden" value={notification.id} />
@@ -668,11 +671,11 @@ function BuddyNotificationContent({ notification, userId, currentPage, manageMod
             </form>
           )}
         </div>
-        {visible && (likedComment && commentHref ? (
-          <Link aria-label="查看被点赞的评论" href={commentHref} className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 text-sm leading-6 transition hover:bg-teal/5 hover:text-teal">
-            <span className="min-w-0 whitespace-pre-wrap break-words">{notification.comment?.content}</span><ChevronRight className="shrink-0 text-slate-400" size={18} />
+        {visible && ((likedComment || mentionedComment) && commentHref ? (
+          <Link aria-label={likedComment ? "查看被点赞的评论" : "查看提及你的评论"} href={commentHref} className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 text-sm leading-6 transition hover:bg-teal/5 hover:text-teal">
+            <span className="min-w-0 whitespace-pre-wrap break-words">{commentPreview}</span><ChevronRight className="shrink-0 text-slate-400" size={18} />
           </Link>
-        ) : <p className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 text-sm leading-6">{notification.comment?.content}</p>)}
+        ) : <p className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 text-sm leading-6">{commentPreview}</p>)}
         <PostPreviewCard content={visible ? notification.post?.content || "查看动态及评论" : undefined} href={commentHref} />
       </div>
     );
@@ -738,6 +741,7 @@ function BuddyNotificationContent({ notification, userId, currentPage, manageMod
     buddy_post_commented: "评论了你的动态",
     buddy_post_comment_liked: "点赞了你的评论",
     buddy_post_mentioned: "在动态中提及了你",
+    buddy_comment_mentioned: "在评论中提及了你",
     social_followed: "关注了你"
   };
   return (
@@ -957,7 +961,7 @@ function EmptyList({ label }: { label: string }) {
 }
 
 function buddyNotificationIcon(type: BuddyNotification["type"], size: number) {
-  if (type === "buddy_post_mentioned") return <AtSign size={size} />;
+  if (type === "buddy_post_mentioned" || type === "buddy_comment_mentioned") return <AtSign size={size} />;
   if (type === "buddy_post_commented") return <MessageCircle size={size} />;
   if (type === "buddy_post_liked" || type === "buddy_post_comment_liked") return <Heart size={size} />;
   if (type === "buddy_post_reposted") return <Repeat2 size={size} />;
@@ -967,7 +971,7 @@ function buddyNotificationIcon(type: BuddyNotification["type"], size: number) {
 }
 
 function buddyNotificationIconClass(type: BuddyNotification["type"]) {
-  if (type === "buddy_post_mentioned") return "bg-teal/10 text-teal";
+  if (type === "buddy_post_mentioned" || type === "buddy_comment_mentioned") return "bg-teal/10 text-teal";
   if (type === "buddy_post_commented") return "bg-sky-50 text-sky-600";
   if (type === "buddy_post_liked" || type === "buddy_post_comment_liked") return "bg-pink-50 text-pink-500";
   if (type === "buddy_post_reposted") return "bg-teal/10 text-teal";
@@ -1018,8 +1022,8 @@ function requestStatusText(status: string, expiresAt: Date) {
 function getBuddyNotificationSummary(notification: BuddyNotification) {
   const base = getUserEventNotificationText(notification);
   if (notification.type === "buddy_post_mentioned") return notification.commentPostVisible && notification.post?.mentions.length && notification.post.content ? `${base}：${notification.post.content}` : base;
-  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked") {
-    return canShowNotificationComment(notification) ? `${base}：${notification.comment?.content}` : base;
+  if (notification.type === "buddy_post_commented" || notification.type === "buddy_post_comment_liked" || notification.type === "buddy_comment_mentioned") {
+    return canShowNotificationComment(notification) ? `${base}：${getNotificationCommentPreview(notification)}` : base;
   }
   if (notification.type === "buddy_post_liked") {
     return notification.post?.content ? `${base}：${notification.post.content}` : base;
@@ -1028,6 +1032,12 @@ function getBuddyNotificationSummary(notification: BuddyNotification) {
     return notification.post?.originalPost?.content ? `${base}：${notification.post.originalPost.content}` : base;
   }
   return base;
+}
+
+function getNotificationCommentPreview(notification: BuddyNotification) {
+  const comment = notification.comment;
+  if (!comment) return "";
+  return [comment.content, comment._count.images ? `[${comment._count.images} 张图片]` : ""].filter(Boolean).join(" ");
 }
 
 function canShowNotificationComment(notification: BuddyNotification) {

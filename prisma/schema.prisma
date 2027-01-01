@@ -211,6 +211,7 @@ enum UserEventNotificationType {
   buddy_post_commented
   buddy_post_comment_liked
   buddy_post_mentioned
+  buddy_comment_mentioned
   social_followed
 }
 
@@ -427,6 +428,7 @@ model User {
   adminRemark                        String?
   buddyPostImageAllowed              Boolean                         @default(false)
   buddyPostMentionAllowed            Boolean                         @default(false)
+  buddyPostLinkAllowed               Boolean                         @default(false)
   createdAt                          DateTime                        @default(now())
   lastLoginAt                        DateTime?
   lastActiveAt                       DateTime?
@@ -461,6 +463,7 @@ model User {
   buddyRequestsReceived              BuddyRequest[]                  @relation("BuddyRequestRecipient")
   buddyPosts                         BuddyPost[]                     @relation("BuddyPostAuthor")
   buddyPostMentions                  BuddyPostMention[]
+  buddyCommentMentions               BuddyPostCommentMention[]
   buddyPostLikes                     BuddyPostLike[]
   buddyPostComments                  BuddyPostComment[]              @relation("BuddyCommentAuthor")
   buddyPostCommentLikes              BuddyPostCommentLike[]
@@ -1702,6 +1705,8 @@ model BuddyPostComment {
   author             User                    @relation("BuddyCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   deletedBy          User?                   @relation("BuddyCommentDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
   likes              BuddyPostCommentLike[]
+  images             BuddyPostCommentImage[]
+  mentions           BuddyPostCommentMention[]
   eventNotifications UserEventNotification[]
 
   @@index([postId, deletedAt, createdAt, id], map: "buddy_post_comments_post_visible_idx")
@@ -1709,6 +1714,32 @@ model BuddyPostComment {
   @@index([deletedById])
   @@index([createdAt, id])
   @@map("buddy_post_comments")
+}
+
+model BuddyPostCommentImage {
+  id        String           @id
+  commentId String
+  objectKey String           @unique
+  width     Int
+  height    Int
+  position  Int
+  comment   BuddyPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([commentId, position])
+  @@map("buddy_post_comment_images")
+}
+
+model BuddyPostCommentMention {
+  commentId   String
+  recipientId String
+  username    String
+  nickname    String
+  comment     BuddyPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  recipient   User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, recipientId])
+  @@index([recipientId])
+  @@map("buddy_post_comment_mentions")
 }
 
 model BuddyPostCommentLike {

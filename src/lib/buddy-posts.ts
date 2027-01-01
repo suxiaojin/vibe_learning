@@ -111,9 +111,6 @@ export async function createBuddyPost(authorId: string, contentInput: string, sh
   if (!content && share?.type !== "ai_study_qa_card" && !extras.files?.length) {
     throw new BuddyError("BUDDY_POST_EMPTY", "动态内容不能为空。");
   }
-  if (content) {
-    assertPostContentAllowed(content);
-  }
   if (share) {
     assertPostContentAllowed(JSON.stringify(share));
   }
@@ -273,7 +270,6 @@ export async function deleteBuddyPost(authorId: string, postId: string) {
 export async function editBuddyPost(authorId: string, postId: string, contentInput: unknown, extras: BuddyPostExtrasInput = {}) {
   if (typeof contentInput !== "string") throw new BuddyError("BUDDY_POST_INVALID_CONTENT", "帖子仅支持文字和表情。");
   const content = normalizePostContent(contentInput);
-  if (content) assertPostContentAllowed(content);
   const ownerPost = await prisma.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true } });
   if (!ownerPost) throw new BuddyError("BUDDY_POST_NOT_FOUND", "动态不存在或不能编辑。", 404);
   const uploaded = await storeBuddyPostImages(authorId, extras.files);
@@ -281,9 +277,9 @@ export async function editBuddyPost(authorId: string, postId: string, contentInp
   try {
     removedKeys = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "buddy_posts" WHERE id = ${postId} AND "authorId" = ${authorId} FOR UPDATE`;
-      const post = await tx.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true, type: true, sharePayload: true } });
+      const post = await tx.buddyPost.findFirst({ where: { id: postId, authorId, deletedAt: null }, select: { id: true, type: true, content: true, sharePayload: true } });
       if (!post) throw new BuddyError("BUDDY_POST_NOT_FOUND", "动态不存在或不能编辑。", 404);
-      const result = await saveBuddyPostExtras(tx, authorId, postId, content, extras, uploaded);
+      const result = await saveBuddyPostExtras(tx, authorId, postId, content, extras, uploaded, { previousContent: post.content || "" });
       if (!content && post.type === "original" && !post.sharePayload && !result.imageCount) throw new BuddyError("BUDDY_POST_EMPTY", "动态内容不能为空。");
       await tx.buddyPost.update({ where: { id: postId }, data: { content: post.type === "repost" ? content || null : content, imageCount: result.imageCount } });
       return result.removedKeys;
@@ -840,9 +836,6 @@ export async function unlikeBuddyPost(userId: string, postId: string) {
 
 export async function repostBuddyPost(userId: string, originalPostId: string, contentInput?: string) {
   const content = normalizePostContent(contentInput || "") || null;
-  if (content) {
-    assertPostContentAllowed(content);
-  }
   const original = await prisma.buddyPost.findFirst({
     where: {
       id: originalPostId,

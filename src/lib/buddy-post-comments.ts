@@ -4,6 +4,8 @@ import { getBuddyCommentValidationIssue, normalizeBuddyCommentText } from "@/lib
 import { saveBuddyRepost } from "@/lib/buddy-post-reposts";
 import { prisma } from "@/lib/prisma";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
+import { buddyCommentExtrasSelect, deleteBuddyPostObjects, getBuddyPostPermissions, resolveBuddyMentionTargets, saveBuddyPostExtras, serializeBuddyPostExtras, storeBuddyPostImages, type BuddyPostExtrasInput, type StoredImage } from "@/lib/buddy-post-extras";
+import { defaultBuddyPostPermissions, hasBuddyPostMention } from "@/lib/buddy-post-rich-content";
 
 const pageSize = 10;
 const commentsPerMinute = 5;
@@ -14,6 +16,7 @@ function commentSelect(viewerId?: string) {
   return {
     id: true,
     content: true,
+    ...buddyCommentExtrasSelect,
     createdAt: true,
     author: { select: {
       id: true,
@@ -69,6 +72,7 @@ function serializeComment(comment: CommentRecord, postAuthorId: string, viewerId
   return {
     id: comment.id,
     content: comment.content,
+    ...serializeBuddyPostExtras(comment, true),
     createdAt: comment.createdAt.toISOString(),
     author: {
       id: comment.author.id,
@@ -116,20 +120,31 @@ export async function listBuddyPostComments(postId: string, viewerId?: string, c
   return {
     items,
     count,
+    permissions: viewerId ? await getBuddyPostPermissions(viewerId) : defaultBuddyPostPermissions,
     nextCursor: rows.length > pageSize ? items[items.length - 1].id : null,
     focused: focused && !items.some((item) => item.id === focused.id) ? serializeComment(focused, post.authorId, viewerId) : null
   };
 }
 
-function normalizeComment(input: unknown) {
-  const issue = getBuddyCommentValidationIssue(input);
+function normalizeComment(input: unknown, hasImages: boolean, canPostLinks: boolean) {
+  const issue = getBuddyCommentValidationIssue(input, { hasImages, canPostLinks });
   if (issue) throw new BuddyError(issue.code, issue.message);
   return normalizeBuddyCommentText(input as string);
 }
 
-export async function createBuddyPostComment(authorId: string, postId: string, input: unknown, options?: { publishToCircle?: boolean; allowExistingRepostUpdate?: boolean }) {
-  const content = normalizeComment(input);
-  return prisma.$transaction(async (tx) => {
+export async function createBuddyPostComment(authorId: string, postId: string, input: unknown, options?: { publishToCircle?: boolean; allowExistingRepostUpdate?: boolean; extras?: BuddyPostExtrasInput }) {
+  const extras = options?.extras ?? {};
+  const permissions = await getBuddyPostPermissions(authorId);
+  const content = normalizeComment(input, Boolean(extras.files?.length), permissions.canPostLinks);
+  const mentionIds = extras.mentionIds ?? [];
+  if (mentionIds.length && !permissions.canMentionUsers) throw new BuddyError("BUDDY_POST_MENTION_FORBIDDEN", "你暂未获得 @ 用户权限。", 403);
+  await assertBuddyCommentPostVisible(prisma, postId, authorId);
+  const uploaded = await storeBuddyPostImages(authorId, extras.files, true);
+  let repostUploaded: StoredImage[] = [];
+  let result;
+  try {
+    if (options?.publishToCircle) repostUploaded = await storeBuddyPostImages(authorId, extras.files);
+    result = await prisma.$transaction(async (tx) => {
     // Serialize rate-limit checks for a user, including simultaneous requests to different posts.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`buddy-comment:${authorId}`}, 0))::text`;
     await tx.$queryRaw`SELECT id FROM "buddy_posts" WHERE id = ${postId} FOR SHARE`;
@@ -141,29 +156,53 @@ export async function createBuddyPostComment(authorId: string, postId: string, i
       throw new BuddyError("BUDDY_COMMENT_RATE_LIMITED", "评论太频繁，请稍后再试。", 429);
     }
 
-    const comment = await tx.buddyPostComment.create({
-      data: { postId, authorId, content }, select: commentSelect(authorId)
+    await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
+    const currentPermissions = await getBuddyPostPermissions(authorId, tx);
+    normalizeComment(content, Boolean(uploaded.length), currentPermissions.canPostLinks);
+    if (uploaded.length && !currentPermissions.canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
+    if (mentionIds.length && !currentPermissions.canMentionUsers) throw new BuddyError("BUDDY_POST_MENTION_FORBIDDEN", "你暂未获得 @ 用户权限。", 403);
+    const targets = await resolveBuddyMentionTargets(tx, authorId, mentionIds);
+    if (targets.some((target) => !hasBuddyPostMention(content, target.username))) throw new BuddyError("BUDDY_POST_MENTION_INVALID", "@ 用户与评论文字不匹配，请重新选择。");
+
+    const created = await tx.buddyPostComment.create({
+      data: { postId, authorId, content }, select: { id: true }
     });
-    if (post.authorId !== authorId) {
+    if (uploaded.length) await tx.buddyPostCommentImage.createMany({ data: uploaded.map((image, position) => ({ ...image, commentId: created.id, position })) });
+    for (const target of targets) {
+      await tx.buddyPostCommentMention.create({ data: { commentId: created.id, recipientId: target.id, username: target.username, nickname: target.studentProfile?.nickname || target.username } });
+      await createUserEventNotification(tx, { recipientId: target.id, actorId: authorId, type: "buddy_comment_mentioned", postId, commentId: created.id, dedupeKey: `buddy-comment-mention:${created.id}:${target.id}` });
+    }
+    if (post.authorId !== authorId && !mentionIds.includes(post.authorId)) {
       await createUserEventNotification(tx, {
         recipientId: post.authorId,
         actorId: authorId,
         type: "buddy_post_commented",
         postId,
-        commentId: comment.id,
-        dedupeKey: `buddy-comment:${comment.id}`
+        commentId: created.id,
+        dedupeKey: `buddy-comment:${created.id}`
       });
     }
     const repost = options?.publishToCircle ? await saveBuddyRepost(
-      tx, authorId, { id: postId, authorId: post.authorId }, content, options.allowExistingRepostUpdate === true
+      tx, authorId, { id: postId, authorId: post.authorId }, content || null, options.allowExistingRepostUpdate === true
     ) : null;
+    const repostExtras = repost ? await saveBuddyPostExtras(tx, authorId, repost.id, content, { keepImageIds: [], mentionIds }, repostUploaded, { suppressMentionNotifications: true }) : null;
+    if (repost && repostExtras) await tx.buddyPost.update({ where: { id: repost.id }, data: { imageCount: repostExtras.imageCount } });
+    const comment = await tx.buddyPostComment.findUniqueOrThrow({ where: { id: created.id }, select: commentSelect(authorId) });
     const count = await tx.buddyPostComment.count({ where: { postId, ...visibleBuddyCommentsWhere(authorId) } });
     return {
       comment: serializeComment(comment, post.authorId, authorId),
       count,
-      repost: repost ? { id: repost.id, repostCount: await tx.buddyPost.count({ where: { originalPostId: postId, deletedAt: null } }) } : null
+      repost: repost ? { id: repost.id, repostCount: await tx.buddyPost.count({ where: { originalPostId: postId, deletedAt: null } }) } : null,
+      removedKeys: repostExtras?.removedKeys ?? []
     };
-  });
+    });
+  } catch (error) {
+    await deleteBuddyPostObjects([...uploaded, ...repostUploaded].map((image) => image.objectKey));
+    throw error;
+  }
+  await deleteBuddyPostObjects(result.removedKeys);
+  const { removedKeys, ...response } = result;
+  return response;
 }
 
 export async function setBuddyPostCommentLike(userId: string, postId: string, commentId: string, active: boolean) {
@@ -225,7 +264,7 @@ export async function deleteBuddyPostComment(actorId: string, commentId: string,
 
 export async function deleteBuddyPostCommentFromNotification(recipientId: string, notificationId: string) {
   const notification = await prisma.userEventNotification.findFirst({
-    where: { id: notificationId, recipientId, type: "buddy_post_commented" },
+    where: { id: notificationId, recipientId, type: { in: ["buddy_post_commented", "buddy_comment_mentioned"] } },
     select: {
       postId: true,
       commentId: true,

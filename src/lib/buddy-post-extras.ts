@@ -7,25 +7,43 @@ import { detectAvatarContentType } from "@/lib/avatar-storage";
 import { buddyPostImageLimit, buddyPostImageMaxBytes, buddyPostMentionLimit, hasBuddyPostMention } from "@/lib/buddy-post-rich-content";
 import { prisma } from "@/lib/prisma";
 import { createUserEventNotification } from "@/lib/user-event-notifications";
+import { canUseBuddyPostLinks } from "@/lib/buddy-post-content";
 
 export type BuddyPostExtrasInput = { files?: File[]; keepImageIds?: string[]; mentionIds?: string[] };
-type StoredImage = { id: string; objectKey: string; width: number; height: number };
+export type StoredImage = { id: string; objectKey: string; width: number; height: number };
 
 export const buddyPostExtrasSelect = {
   images: { orderBy: { position: "asc" as const }, select: { id: true, width: true, height: true } },
   mentions: { where: { active: true }, select: { recipientId: true, username: true, nickname: true } }
 } satisfies Prisma.BuddyPostSelect;
 
-export function serializeBuddyPostExtras(post: { images: { id: string; width: number; height: number }[]; mentions: { recipientId: string; username: string; nickname: string }[] }) {
+export const buddyCommentExtrasSelect = {
+  images: buddyPostExtrasSelect.images,
+  mentions: { select: buddyPostExtrasSelect.mentions.select }
+} satisfies Prisma.BuddyPostCommentSelect;
+
+export function serializeBuddyPostExtras(post: { images: { id: string; width: number; height: number }[]; mentions: { recipientId: string; username: string; nickname: string }[] }, comment = false) {
   return {
-    images: post.images.map((image) => ({ ...image, url: `/api/buddy-posts/images/${image.id}` })),
+    images: post.images.map((image) => ({ ...image, url: `/api/buddy-posts/${comment ? "comment-images" : "images"}/${image.id}` })),
     mentions: post.mentions
   };
 }
 
 export async function getBuddyPostPermissions(userId: string, db: Prisma.TransactionClient = prisma) {
-  const user = await db.user.findFirst({ where: { id: userId, role: "student", status: "active" }, select: { buddyPostImageAllowed: true, buddyPostMentionAllowed: true } });
-  return { canPostImages: Boolean(user?.buddyPostImageAllowed), canMentionUsers: Boolean(user?.buddyPostMentionAllowed) };
+  const user = await db.user.findFirst({ where: { id: userId, role: "student", status: "active" }, select: { buddyPostImageAllowed: true, buddyPostMentionAllowed: true, buddyPostLinkAllowed: true } });
+  return { canPostImages: Boolean(user?.buddyPostImageAllowed), canMentionUsers: Boolean(user?.buddyPostMentionAllowed), canPostLinks: Boolean(user?.buddyPostLinkAllowed) };
+}
+
+export async function assertBuddyPostLinksAllowed(tx: Prisma.TransactionClient, authorId: string, content: string, previousContent = "") {
+  await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
+  const permissions = await getBuddyPostPermissions(authorId, tx);
+  if (!canUseBuddyPostLinks(content, permissions.canPostLinks, previousContent)) throw new BuddyError("BUDDY_POST_LINK_NOT_ALLOWED", "你暂未获得超链接发布权限。", 403);
+}
+
+export async function resolveBuddyMentionTargets(tx: Prisma.TransactionClient, authorId: string, ids: string[]) {
+  const targets = ids.length ? await tx.user.findMany({ where: { id: { in: ids, not: authorId }, role: "student", status: "active", blockedUsers: { none: { blockedId: authorId } }, blockedBy: { none: { blockerId: authorId } } }, select: { id: true, username: true, studentProfile: { select: { nickname: true } } } }) : [];
+  if (targets.length !== ids.length) throw new BuddyError("BUDDY_POST_MENTION_INVALID", "部分 @ 用户不存在或不可提及。");
+  return targets;
 }
 
 export async function searchBuddyPostMentions(userId: string, input: string) {
@@ -52,14 +70,14 @@ function parseIdList(value: unknown, limit: number) {
   return value as string[];
 }
 
-export async function readBuddyPostRequest(request: Request) {
+export async function readBuddyPostRequest(request: Request, comment = false) {
   let body: Record<string, unknown>;
   let files: File[] | undefined;
   try {
     if (request.headers.get("content-type")?.includes("multipart/form-data")) {
       const form = await request.formData();
       const json = (key: string) => form.has(key) ? JSON.parse(String(form.get(key))) : undefined;
-      body = { content: form.get("content"), share: json("share"), keepImageIds: json("keepImageIds"), mentionIds: json("mentionIds") };
+      body = { content: form.get("content"), share: json("share"), keepImageIds: json("keepImageIds"), mentionIds: json("mentionIds"), publishToCircle: json("publishToCircle"), allowExistingRepostUpdate: json("allowExistingRepostUpdate") };
       files = form.getAll("images").map((file) => { if (typeof file === "string") throw new Error("Invalid image"); return file; });
     } else {
       const input: unknown = await request.json();
@@ -67,21 +85,22 @@ export async function readBuddyPostRequest(request: Request) {
       body = input as Record<string, unknown>;
     }
   } catch {
-    throw new BuddyError("BUDDY_POST_INVALID_CONTENT", "帖子内容无效。");
+    throw new BuddyError(comment ? "BUDDY_COMMENT_INVALID" : "BUDDY_POST_INVALID_CONTENT", comment ? "评论内容无效。" : "帖子内容无效。");
   }
-  if (typeof body.content !== "string") throw new BuddyError("BUDDY_POST_INVALID_CONTENT", "帖子内容无效。");
+  if (typeof body.content !== "string") throw new BuddyError(comment ? "BUDDY_COMMENT_INVALID" : "BUDDY_POST_INVALID_CONTENT", comment ? "评论内容无效。" : "帖子内容无效。");
   const extras: BuddyPostExtrasInput = { files, keepImageIds: parseIdList(body.keepImageIds, buddyPostImageLimit), mentionIds: parseIdList(body.mentionIds, buddyPostMentionLimit) };
-  return { content: body.content, share: body.share, extras };
+  if (comment && (body.keepImageIds !== undefined || (body.publishToCircle !== undefined && typeof body.publishToCircle !== "boolean") || (body.allowExistingRepostUpdate !== undefined && typeof body.allowExistingRepostUpdate !== "boolean"))) throw new BuddyError("BUDDY_COMMENT_INVALID", "评论发布选项无效。");
+  return { content: body.content, share: body.share, extras, publishToCircle: body.publishToCircle === true, allowExistingRepostUpdate: body.allowExistingRepostUpdate === true };
 }
 
 export async function deleteBuddyPostObjects(keys: string[]) {
   await Promise.allSettled(keys.map((key) => deleteAiStudyObject(key)));
 }
 
-export async function storeBuddyPostImages(authorId: string, files: File[] = []) {
+export async function storeBuddyPostImages(authorId: string, files: File[] = [], comment = false) {
   if (!files.length) return [];
   if (!(await getBuddyPostPermissions(authorId)).canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
-  if (files.length > buddyPostImageLimit) throw new BuddyError("BUDDY_POST_IMAGE_LIMIT", "每条帖子最多上传 9 张图片。");
+  if (files.length > buddyPostImageLimit) throw new BuddyError("BUDDY_POST_IMAGE_LIMIT", `每条${comment ? "评论" : "帖子"}最多上传 9 张图片。`);
   const stored: StoredImage[] = [];
   try {
     for (const file of files) {
@@ -95,7 +114,7 @@ export async function storeBuddyPostImages(authorId: string, files: File[] = [])
         throw new BuddyError("BUDDY_POST_IMAGE_INVALID", "图片无法读取，请重新选择。");
       }
       const id = randomUUID();
-      const objectKey = `buddy-posts/${authorId}/${id}.webp`;
+      const objectKey = `${comment ? "buddy-comments" : "buddy-posts"}/${authorId}/${id}.webp`;
       await uploadAiStudyObject({ key: objectKey, body: output.data, contentType: "image/webp" });
       stored.push({ id, objectKey, width: output.info.width, height: output.info.height });
     }
@@ -106,10 +125,11 @@ export async function storeBuddyPostImages(authorId: string, files: File[] = [])
   }
 }
 
-export async function saveBuddyPostExtras(tx: Prisma.TransactionClient, authorId: string, postId: string, content: string, extras: BuddyPostExtrasInput, uploaded: StoredImage[]) {
+export async function saveBuddyPostExtras(tx: Prisma.TransactionClient, authorId: string, postId: string, content: string, extras: BuddyPostExtrasInput, uploaded: StoredImage[], options: { previousContent?: string; suppressMentionNotifications?: boolean } = {}) {
   // Serialize against permission changes and guarantee all new capabilities are still authorized at commit.
   await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${authorId} FOR SHARE`;
   const permissions = await getBuddyPostPermissions(authorId, tx);
+  if (!canUseBuddyPostLinks(content, permissions.canPostLinks, options.previousContent)) throw new BuddyError("BUDDY_POST_LINK_NOT_ALLOWED", "你暂未获得超链接发布权限。", 403);
   if (uploaded.length && !permissions.canPostImages) throw new BuddyError("BUDDY_POST_IMAGE_FORBIDDEN", "你暂未获得图片发布权限。", 403);
   const existing = await tx.buddyPostImage.findMany({ where: { postId }, orderBy: { position: "asc" } });
   const keepIds = extras.keepImageIds ?? existing.map((image) => image.id);
@@ -126,8 +146,7 @@ export async function saveBuddyPostExtras(tx: Prisma.TransactionClient, authorId
   const selectedIds = extras.mentionIds ?? history.filter((mention) => mention.active && hasBuddyPostMention(content, mention.username)).map((mention) => mention.recipientId);
   const newIds = selectedIds.filter((id) => !history.some((mention) => mention.recipientId === id && mention.active));
   if (newIds.length && !permissions.canMentionUsers) throw new BuddyError("BUDDY_POST_MENTION_FORBIDDEN", "你暂未获得 @ 用户权限。", 403);
-  const targets = newIds.length ? await tx.user.findMany({ where: { id: { in: newIds, not: authorId }, role: "student", status: "active", blockedUsers: { none: { blockedId: authorId } }, blockedBy: { none: { blockerId: authorId } } }, select: { id: true, username: true, studentProfile: { select: { nickname: true } } } }) : [];
-  if (targets.length !== newIds.length) throw new BuddyError("BUDDY_POST_MENTION_INVALID", "部分 @ 用户不存在或不可提及。");
+  const targets = await resolveBuddyMentionTargets(tx, authorId, newIds);
   for (const id of selectedIds) {
     const active = history.find((mention) => mention.active && mention.recipientId === id);
     const target = targets.find((user) => user.id === id);
@@ -138,7 +157,7 @@ export async function saveBuddyPostExtras(tx: Prisma.TransactionClient, authorId
   for (const target of targets) {
     const data = { username: target.username, nickname: target.studentProfile?.nickname || target.username, active: true };
     await tx.buddyPostMention.upsert({ where: { postId_recipientId: { postId, recipientId: target.id } }, create: { postId, recipientId: target.id, ...data }, update: data });
-    if (!history.some((mention) => mention.recipientId === target.id)) {
+    if (!options.suppressMentionNotifications && !history.some((mention) => mention.recipientId === target.id)) {
       await createUserEventNotification(tx, { recipientId: target.id, actorId: authorId, type: "buddy_post_mentioned", postId, dedupeKey: `buddy-mention:${postId}:${target.id}` });
     }
   }

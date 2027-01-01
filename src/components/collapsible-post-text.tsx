@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Link2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { findBuddyPostMentionTokens, type BuddyPostMentionDto } from "@/lib/buddy-post-rich-content";
+import { findBuddyPostLinkTokens } from "@/lib/buddy-post-content";
 
 export function CollapsiblePostText({
   compact = false,
@@ -105,12 +106,34 @@ export function CollapsiblePostText({
 
 export function BuddyPostText({ content, mentions = [] }: { content: string; mentions?: BuddyPostMentionDto[] }) {
   const parts = [];
+  const tokens = [
+    ...findBuddyPostMentionTokens(content).flatMap((token) => {
+      const mention = mentions.find((item) => item.username === token.username);
+      return mention ? [{ start: token.start, end: token.end, element: <a key={`${token.start}-${mention.recipientId}`} className="font-semibold text-teal hover:underline" href={`/students/${mention.recipientId}`} title={`@${mention.username}`}>@{mention.nickname}</a> }] : [];
+    }),
+    ...findBuddyPostLinkTokens(content).flatMap((token) => token.href ? [{
+      start: token.start,
+      end: token.end,
+      element: (
+        <a
+          key={`link-${token.start}`}
+          className="inline-flex max-w-full items-center gap-1 align-baseline font-medium text-teal hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
+          href={token.href}
+          title={token.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Link2 aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 break-all whitespace-normal">网页链接 · {new URL(token.href).host}</span>
+        </a>
+      )
+    }] : [])
+  ].sort((a, b) => a.start - b.start);
   let end = 0;
-  for (const token of findBuddyPostMentionTokens(content)) {
-    const mention = mentions.find((item) => item.username === token.username);
-    if (!mention) continue;
+  for (const token of tokens) {
+    if (token.start < end) continue;
     parts.push(content.slice(end, token.start));
-    parts.push(<a key={`${token.start}-${mention.recipientId}`} className="font-semibold text-teal hover:underline" href={`/students/${mention.recipientId}`} title={`@${mention.username}`}>@{mention.nickname}</a>);
+    parts.push(token.element);
     end = token.end;
   }
   parts.push(content.slice(end));

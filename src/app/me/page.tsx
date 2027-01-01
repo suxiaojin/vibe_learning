@@ -198,6 +198,7 @@ export default async function MePage({
         email: true,
         buddyPostImageAllowed: true,
         buddyPostMentionAllowed: true,
+        buddyPostLinkAllowed: true,
         studentProfile: {
           select: {
             nickname: true,
@@ -300,7 +301,7 @@ export default async function MePage({
           homepage: homeProfile ? (
             <MyHomePagePanel
               posts={homePosts.items}
-              permissions={{ canPostImages: fullUser.buddyPostImageAllowed, canMentionUsers: fullUser.buddyPostMentionAllowed }}
+              permissions={{ canPostImages: fullUser.buddyPostImageAllowed, canMentionUsers: fullUser.buddyPostMentionAllowed, canPostLinks: fullUser.buddyPostLinkAllowed }}
               profile={homeProfile}
               profileStatus={query?.profile}
             />

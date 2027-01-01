@@ -52,7 +52,7 @@ function SignedInBuddyPostComposer({ permissions }: { permissions: BuddyPostPerm
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const draft = useBuddyPostDraftExtras({ permissions, textareaRef, content, setContent, onError: setSubmitError });
-  const hint = permissions.canPostImages || permissions.canMentionUsers ? `支持文字、表情${permissions.canPostImages ? "、图片" : ""}${permissions.canMentionUsers ? "、@ 用户" : ""}，不能包含超链接。` : composerHint;
+  const hint = permissions.canPostImages || permissions.canMentionUsers || permissions.canPostLinks ? `支持文字、表情${permissions.canPostImages ? "、图片" : ""}${permissions.canMentionUsers ? "、@ 用户" : ""}${permissions.canPostLinks ? "、超链接。" : "，不能包含超链接。"}` : composerHint;
 
   useEffect(() => {
     const textarea = textareaRef.current;

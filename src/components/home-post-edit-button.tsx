@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { BuddyEmojiPicker } from "@/components/buddy-emoji-picker";
 import { useAutoGrowTextarea } from "@/components/use-auto-grow-textarea";
-import { containsBuddyPostLink } from "@/lib/buddy-post-content";
+import { canUseBuddyPostLinks } from "@/lib/buddy-post-content";
 import { BuddyPostDraftControls, BuddyPostDraftPreviews, useBuddyPostDraftExtras } from "@/components/buddy-post-draft-extras";
 import type { BuddyPostImageDto, BuddyPostMentionDto, BuddyPostPermissions } from "@/lib/buddy-post-rich-content";
 
@@ -63,7 +63,7 @@ export function HomePostEditButton({ postId, initialContent, initialImages, init
 
   function updateContent(value: string) {
     setContent(value);
-    setError(containsBuddyPostLink(value) ? { message: "发帖内容不能包含超链接。" } : null);
+    setError(canUseBuddyPostLinks(value, permissions.canPostLinks, initialContent) ? null : { message: "你暂未获得超链接发布权限。" });
   }
 
   function insertEmoji(emoji: string) {
@@ -81,8 +81,8 @@ export function HomePostEditButton({ postId, initialContent, initialImages, init
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || (content === initialContent && !draft.changed)) return;
-    if (containsBuddyPostLink(content)) {
-      setError({ message: "发帖内容不能包含超链接。" });
+    if (!canUseBuddyPostLinks(content, permissions.canPostLinks, initialContent)) {
+      setError({ message: "你暂未获得超链接发布权限。" });
       return;
     }
     setSaving(true);

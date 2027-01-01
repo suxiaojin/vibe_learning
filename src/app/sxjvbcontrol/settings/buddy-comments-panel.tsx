@@ -2,6 +2,9 @@ import type { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { Search, Trash2 } from "lucide-react";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
+import { BuddyPostImages } from "@/components/buddy-post-images";
+import { BuddyPostText } from "@/components/collapsible-post-text";
+import { buddyCommentExtrasSelect, serializeBuddyPostExtras } from "@/lib/buddy-post-extras";
 import { prisma } from "@/lib/prisma";
 import { removeBuddyComment } from "../buddy-comments/actions";
 
@@ -33,6 +36,7 @@ export async function BuddyCommentsPanel({ params }: {
   const comments = await prisma.buddyPostComment.findMany({
     where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize,
     include: {
+      ...buddyCommentExtrasSelect,
       author: { select: { username: true, studentProfile: { select: { nickname: true } } } },
       deletedBy: { select: { username: true, role: true } },
       post: { select: {
@@ -67,7 +71,7 @@ export async function BuddyCommentsPanel({ params }: {
             <tbody className="divide-y divide-slate-100">
               {comments.map((comment) => (
                 <tr key={comment.id} className="align-top">
-                  <td className="p-3"><p className="whitespace-pre-wrap break-words leading-6 text-slate-700">{comment.content}</p><p className="mt-2 break-all text-xs text-slate-400">{comment.id}</p></td>
+                  <td className="space-y-2 p-3"><p className="whitespace-pre-wrap break-words leading-6 text-slate-700"><BuddyPostText content={comment.content} mentions={comment.mentions} /></p><BuddyPostImages images={serializeBuddyPostExtras(comment, true).images.map((image) => ({ ...image, url: `${image.url}?admin=1` }))} /><p className="break-all text-xs text-slate-400">{comment.id}</p></td>
                   <td className="p-3"><p className="break-words font-semibold">{comment.author.studentProfile?.nickname || comment.author.username}</p><p className="mt-1 break-all text-xs text-slate-500">@{comment.author.username}</p></td>
                   <td className="p-3"><p className="break-words font-semibold">{comment.post.author.studentProfile?.nickname || comment.post.author.username} · {comment.post.type === "repost" ? "转帖" : "原创"}</p><p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-slate-600">{comment.post.content || "分享动态"}</p><p className="mt-1 break-all text-xs text-slate-400">{comment.postId}</p>{comment.post.deletedAt && <p className="mt-1 text-xs text-coral">动态已删除</p>}</td>
                   <td className="p-3 text-slate-600">{dateFormat.format(comment.createdAt)}</td>

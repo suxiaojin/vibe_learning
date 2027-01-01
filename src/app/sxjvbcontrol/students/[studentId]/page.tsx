@@ -152,6 +152,7 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
       adminRemark: true,
       buddyPostImageAllowed: true,
       buddyPostMentionAllowed: true,
+      buddyPostLinkAllowed: true,
       studentProfile: {
         select: {
           nickname: true,
@@ -359,13 +360,15 @@ export default async function StudentDetailPage({ params, searchParams }: PagePr
             <DetailRow label="注册日期" value={formatDateTime(student.createdAt)} />
             <DetailRow label="最后活跃时间" value={student.lastActiveAt ? formatDateTime(student.lastActiveAt) : "暂无"} />
             <div className="grid gap-3 border-b border-dashed border-slate-200 py-4 sm:grid-cols-[180px_minmax(0,1fr)]">
-              <span className="font-bold text-slate-700">一起上岸发帖权限</span>
+              <span className="font-bold text-slate-700">一起上岸发布权限</span>
               <form action={updateStudentBuddyPostPermissions} className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <input type="hidden" name="id" value={student.id} />
                 <input type="hidden" name="returnTo" value={`/sxjvbcontrol/students/${student.id}?tab=basic`} />
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input className="size-4 accent-teal-600" type="checkbox" name="allowImages" defaultChecked={student.buddyPostImageAllowed} />允许发布图片</label>
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input className="size-4 accent-teal-600" type="checkbox" name="allowMentions" defaultChecked={student.buddyPostMentionAllowed} />允许 @ 其他用户</label>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input className="size-4 accent-teal-600" type="checkbox" name="allowLinks" defaultChecked={student.buddyPostLinkAllowed} />允许发布超链接</label>
                 <button className="secondary-button rounded-md text-sm" type="submit">保存权限</button>
+                <p className="w-full text-xs text-slate-500">以上权限同时适用于发帖和评论。</p>
               </form>
             </div>
             <PasswordRow studentId={student.id} returnTo={`/sxjvbcontrol/students/${student.id}?tab=basic`} />
